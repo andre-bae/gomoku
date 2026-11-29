@@ -38,6 +38,8 @@ USE_TT_BEST = False                       # ШАГ 31: лучший ход из 
 USE_CONTEST_EVAL = True                  # ШАГ 36: оспаривание вместо развития в стороне (A/B)
 VCT_DEFENSE_SEARCH_SCORE = True          # ШАГ 39: выбор защиты VCT поиском, не статикой
 COMPLETE_ITER_ONLY = True                # ШАГ 40: огрызок итерации не переписывает полный результат
+NODE_DRIVEN_DEEPENING = True             # ШАГ 41: углублением управляют узлы, не часы (B-01)
+NODE_GROWTH = 3                          # во сколько раз следующая глубина дороже предыдущей
 MOVE_TIME_LIMIT = 3.0                     # жёсткий лимит секунд на ход ИИ
 _MOVE_DEADLINE = 0.0                      # служебное: когда время истекает
 _TRUNCATED = [0]                          # счётчик обрывов поиска: >0 = бюджет исчерпан
@@ -1311,17 +1313,27 @@ def _get_best_move_impl(board: Board, player: int) -> Tuple[int, int]:
     _BEST_SO_FAR[0] = best_move
 
     last_iter = 0.0
+    last_nodes = 0
     for depth in range(1, 7):
-        if not _should_start_depth(last_iter, time.perf_counter(), deadline):
+        if NODE_DRIVEN_DEEPENING:
+            need = last_nodes * NODE_GROWTH
+            if last_nodes and mm_budget[0] < need:
+                log(f"  глубина {depth} не начата: прогноз {need:.0f} узлов "
+                    f"> остатка {mm_budget[0]}")
+                break
+        elif not _should_start_depth(last_iter, time.perf_counter(), deadline):
             log(f"  глубина {depth} не начата: прогноз {last_iter * 3.0:.2f} с "
                 f"не влезает в остаток {deadline - time.perf_counter():.2f} с")
             break
         t_depth = time.perf_counter()
+        nodes_before = mm_budget[0]
         done = 0
         best_score = -float('inf')
         local_best = None
         for (x, y) in root_moves:
-            if time.perf_counter() > deadline or mm_budget[0] <= 0:
+            if mm_budget[0] <= 0:
+                break
+            if not NODE_DRIVEN_DEEPENING and time.perf_counter() > deadline:
                 break
             board.make_move(x, y, player)
             score = minimax(board, depth - 1, best_score, float('inf'),
@@ -1332,8 +1344,9 @@ def _get_best_move_impl(board: Board, player: int) -> Tuple[int, int]:
             if score > best_score:
                 best_score = score
                 local_best = (x, y)
-                _BEST_SO_FAR[0] = local_best   # не теряем при обрыве по времени
+                _BEST_SO_FAR[0] = local_best
         last_iter = time.perf_counter() - t_depth
+        last_nodes = nodes_before - mm_budget[0]
         complete = (done == len(root_moves))
         if local_best is not None:
             root_moves.remove(local_best)
@@ -1341,11 +1354,13 @@ def _get_best_move_impl(board: Board, player: int) -> Tuple[int, int]:
             if complete or not COMPLETE_ITER_ONLY:
                 best_move = local_best
             log(f"  глубина {depth}: лучший {local_best}, оценка {best_score}, "
-                f"ходов {done}/{len(root_moves)}, заняло {last_iter:.2f} с"
+                f"ходов {done}/{len(root_moves)}, узлов {last_nodes}, "
+                f"заняло {last_iter:.2f} с"
                 f"{'' if complete else ' (итерация не завершена)'}")
             if not complete and COMPLETE_ITER_ONLY:
                 log(f"  огрызок не переписывает результат: остаётся {best_move}")
-        if time.perf_counter() > deadline or mm_budget[0] <= 0:
+        if mm_budget[0] <= 0 or (not NODE_DRIVEN_DEEPENING
+                                 and time.perf_counter() > deadline):
             log(f"  углубление остановлено на глубине {depth}: "
                 f"пройдено {done}/{len(root_moves)} корневых ходов")
             break
