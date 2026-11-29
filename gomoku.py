@@ -37,6 +37,7 @@ USE_PVS = False                           # ШАГ 31: PVS, ~8% скорости
 USE_TT_BEST = False                       # ШАГ 31: лучший ход из TT первым (B-11)
 USE_CONTEST_EVAL = True                  # ШАГ 36: оспаривание вместо развития в стороне (A/B)
 VCT_DEFENSE_SEARCH_SCORE = True          # ШАГ 39: выбор защиты VCT поиском, не статикой
+COMPLETE_ITER_ONLY = True                # ШАГ 40: огрызок итерации не переписывает полный результат
 MOVE_TIME_LIMIT = 3.0                     # жёсткий лимит секунд на ход ИИ
 _MOVE_DEADLINE = 0.0                      # служебное: когда время истекает
 _TRUNCATED = [0]                          # счётчик обрывов поиска: >0 = бюджет исчерпан
@@ -1311,9 +1312,9 @@ def _get_best_move_impl(board: Board, player: int) -> Tuple[int, int]:
 
     last_iter = 0.0
     for depth in range(1, 7):
-        if not _should_start_depth(last_iter, time.perf_counter(), _MOVE_DEADLINE):
+        if not _should_start_depth(last_iter, time.perf_counter(), deadline):
             log(f"  глубина {depth} не начата: прогноз {last_iter * 3.0:.2f} с "
-                f"не влезает в остаток {_MOVE_DEADLINE - time.perf_counter():.2f} с")
+                f"не влезает в остаток {deadline - time.perf_counter():.2f} с")
             break
         t_depth = time.perf_counter()
         done = 0
@@ -1333,12 +1334,17 @@ def _get_best_move_impl(board: Board, player: int) -> Tuple[int, int]:
                 local_best = (x, y)
                 _BEST_SO_FAR[0] = local_best   # не теряем при обрыве по времени
         last_iter = time.perf_counter() - t_depth
+        complete = (done == len(root_moves))
         if local_best is not None:
-            best_move = local_best
             root_moves.remove(local_best)
             root_moves.insert(0, local_best)
+            if complete or not COMPLETE_ITER_ONLY:
+                best_move = local_best
             log(f"  глубина {depth}: лучший {local_best}, оценка {best_score}, "
-                f"ходов {done}/{len(root_moves)}, заняло {last_iter:.2f} с")
+                f"ходов {done}/{len(root_moves)}, заняло {last_iter:.2f} с"
+                f"{'' if complete else ' (итерация не завершена)'}")
+            if not complete and COMPLETE_ITER_ONLY:
+                log(f"  огрызок не переписывает результат: остаётся {best_move}")
         if time.perf_counter() > deadline or mm_budget[0] <= 0:
             log(f"  углубление остановлено на глубине {depth}: "
                 f"пройдено {done}/{len(root_moves)} корневых ходов")
