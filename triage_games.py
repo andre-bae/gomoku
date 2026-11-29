@@ -95,7 +95,7 @@ def main():
     ap.add_argument("--game", default=None)
     ap.add_argument("--top", type=int, default=2)
     args = ap.parse_args()
-    paths = [args.game] if args.game else sorted(glob.glob("positions/game_*.json"))
+    paths = [args.game] if args.game else sorted(glob.glob("positions/g*.json"))
     out = []
     for p in paths:
         try:
