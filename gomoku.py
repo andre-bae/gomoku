@@ -36,6 +36,7 @@ ENABLE_THREAT_SCAN_AFTER_BLOCK = False    # скан угроз после ка�
 USE_PVS = False                           # ШАГ 31: PVS, ~8% скорости, сила та же (B-11)
 USE_TT_BEST = False                       # ШАГ 31: лучший ход из TT первым (B-11)
 USE_CONTEST_EVAL = True                  # ШАГ 36: оспаривание вместо развития в стороне (A/B)
+VCT_DEFENSE_SEARCH_SCORE = True          # ШАГ 39: выбор защиты VCT поиском, не статикой
 MOVE_TIME_LIMIT = 3.0                     # жёсткий лимит секунд на ход ИИ
 _MOVE_DEADLINE = 0.0                      # служебное: когда время истекает
 _TRUNCATED = [0]                          # счётчик обрывов поиска: >0 = бюджет исчерпан
@@ -827,7 +828,12 @@ def find_vct_defense(board: Board, player: int, depth: int = 4,
         still = search_vct(board, depth=depth, player=opponent,
                            is_attacking=True, budget=[1500], tt={})
         if still is None and _TRUNCATED[0] == trunc0:
-            score = evaluate_position(board, player, to_move=opponent)
+            if VCT_DEFENSE_SEARCH_SCORE:
+                score = minimax(board, depth=2, alpha=-10**9, beta=10**9,
+                                is_maximizing=False, player=player,
+                                budget=[3000], tt={})
+            else:
+                score = evaluate_position(board, player, to_move=opponent)
             verified.append((score, move))
             log(f"    защита {move} опровергает VCT (оценка {score})")
         elif still is None:

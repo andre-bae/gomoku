@@ -911,6 +911,20 @@ def test_eval_antisymmetry_contest():
         G.USE_CONTEST_EVAL = False
 
 
+@case("Ш39: защита VCT выбирается поиском, а не статикой (g13 ход 10)")
+def test_vct_defense_prefers_fork_block():
+    b = Board()
+    seq = [((1, 0), PLAYER_X), ((1, -2), PLAYER_O),
+           ((0, 1), PLAYER_X), ((2, -2), PLAYER_O),
+           ((-1, 2), PLAYER_X), ((2, -1), PLAYER_O),
+           ((1, 2), PLAYER_X), ((2, -3), PLAYER_O),
+           ((2, 0), PLAYER_X)]
+    for (x, y), p in seq:
+        b.make_move(x, y, p)
+    d = find_vct_defense(b, PLAYER_O, depth=4)
+    assert d != (2, -4), "выбрана закрытая четвёрка вместо блокировки вилки"
+
+
 def run_tests(only: Optional[str] = None) -> int:
     passed = failed = known = 0
     print("=" * 70)
