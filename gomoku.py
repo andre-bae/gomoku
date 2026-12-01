@@ -40,6 +40,7 @@ VCT_DEFENSE_SEARCH_SCORE = True          # ШАГ 39: выбор защиты VC
 COMPLETE_ITER_ONLY = True                # ШАГ 40: огрызок итерации не переписывает полный результат
 NODE_DRIVEN_DEEPENING = True             # ШАГ 41: углублением управляют узлы, не часы (B-01)
 NODE_GROWTH = 3                          # во сколько раз следующая глубина дороже предыдущей
+POSITIONAL_NODE_BUDGET = 24000           # ШАГ 42: бюджет узлов на позиционную фазу (было 8000)
 MOVE_TIME_LIMIT = 3.0                     # жёсткий лимит секунд на ход ИИ
 _MOVE_DEADLINE = 0.0                      # служебное: когда время истекает
 _TRUNCATED = [0]                          # счётчик обрывов поиска: >0 = бюджет исчерпан
@@ -1284,7 +1285,7 @@ def _get_best_move_impl(board: Board, player: int) -> Tuple[int, int]:
 
     log("\n[ШАГ 9] Позиционный поиск (iterative deepening)")
     candidates = board.get_candidate_moves(radius=2)
-    mm_budget = [8000]
+    mm_budget = [POSITIONAL_NODE_BUDGET]
     tt = {}
     deadline = time.perf_counter() + POSITIONAL_TIME_LIMIT
     ordered = _order_moves(board, player, candidates)

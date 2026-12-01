@@ -14,7 +14,7 @@ import time
 
 import gomoku as G
 import gomoku_analysis as ga
-from gomoku import Board, PLAYER_X, PLAYER_O, get_best_move, check_five
+from gomoku import Board, PLAYER_X, PLAYER_O, get_best_move, check_five, DEBUG_LOG
 from bench2 import make_position
 
 CONFIGS = {
@@ -24,6 +24,9 @@ CONFIGS = {
     "pvstt": {"USE_PVS": True, "USE_TT_BEST": True},
     "contest": {"USE_CONTEST_EVAL": True},
 }
+
+
+PANICS = [0]
 
 
 def apply_config(cfg):
@@ -57,6 +60,8 @@ def play(cfg_x, cfg_o, opens, max_moves, game_limit, tag):
         side = PLAYER_X if n % 2 == 0 else PLAYER_O
         apply_config(cfg_x if side == PLAYER_X else cfg_o)
         mv = get_best_move(b, side)
+        if any("время хода исчерпано" in s for s in DEBUG_LOG):
+            PANICS[0] += 1
         if mv is None:
             return "draw"
         x, y = mv
@@ -116,8 +121,10 @@ def main():
             print(line, flush=True)
     p = score_a / total if total else 0.0
     elo_s = "%+.0f" % (-400.0 * math.log10(1.0 / p - 1.0)) if 0.0 < p < 1.0 else "—"
-    summary = ("ИТОГ %s против %s: очки A=%.1f/%d (%.0f%%), Elo A=%s, прервано=%d, время %.0fс"
-               % (args.a, args.b, score_a, total, 100 * p, elo_s, aborts, time.perf_counter() - t0))
+    summary = ("ИТОГ %s против %s: очки A=%.1f/%d (%.0f%%), Elo A=%s, прервано=%d, "
+               "обрывов по времени=%d, время %.0fс"
+               % (args.a, args.b, score_a, total, 100 * p, elo_s, aborts, PANICS[0],
+                  time.perf_counter() - t0))
     lines.append(summary)
     print(summary, flush=True)
     with open("arena.txt", "w", encoding="utf-8") as f:
