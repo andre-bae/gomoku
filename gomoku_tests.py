@@ -925,6 +925,30 @@ def test_vct_defense_prefers_fork_block():
     assert d != (2, -4), "выбрана закрытая четвёрка вместо блокировки вилки"
 
 
+@case("Ш43: размах линии не зависит от того, кто анализировал первым")
+def test_line_geom_order_independent():
+    import gomoku_analysis as ga
+    b = build([(0, 0), (0, 1), (1, -1)], [(-1, -1), (-1, 1), (0, -1)])
+    ga.clear_threat_cache(); ga.clear_line_cache(); ga.clear_window_cache()
+    cold = set(ga.analyze_threats(b, PLAYER_O))
+    ga.analyze_threats(b, PLAYER_X)        # прогрев геометрии другой стороной
+    ga.clear_threat_cache()
+    warm = set(ga.analyze_threats(b, PLAYER_O))
+    assert cold == warm, "кэш геометрии исказил угрозы"
+
+
+@case("Ш44: ключи клеток и позиций не сталкиваются на зеркалях")
+def test_zobrist_no_mirror_collision():
+    import gomoku as G
+    keys = {G._zobrist_key(x, y, p)
+            for x in range(-6, 7) for y in range(-6, 7)
+            for p in (PLAYER_X, PLAYER_O)}
+    assert len(keys) == 13 * 13 * 2, "коллизия ключа клетки"
+    a = Board(); a.make_move(0, 0, PLAYER_X); a.make_move(-1, 1, PLAYER_O)
+    b = Board(); b.make_move(0, 0, PLAYER_X); b.make_move(1, -1, PLAYER_O)
+    assert a.zhash != b.zhash, "зеркальные позиции дают один zhash"
+
+
 def run_tests(only: Optional[str] = None) -> int:
     passed = failed = known = 0
     print("=" * 70)

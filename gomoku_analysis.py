@@ -145,6 +145,7 @@ def _line_view(board, didx: int, inv: int, ts: List[int]):
     """
     bl = getattr(board, "lines", None)
     sig = None
+    span = ts
     if bl is not None:
         cells = bl[didx].get(inv)
         if cells:
@@ -153,7 +154,12 @@ def _line_view(board, didx: int, inv: int, ts: List[int]):
             if hit is not None:
                 STATS["geom_hit"] += 1
                 return hit
-    lo, hi = min(ts) - MARGIN, max(ts) + MARGIN
+            # ШАГ 43: размах по ВСЕМ камням линии, а не только по своим.
+            # Ключ кэша — состав всей линии; размах по ts (камни одной стороны)
+            # давал второму игроку чужой узкий размах, и его камни за пределами
+            # терялись вместе с угрозами.
+            span = list(cells.keys())
+    lo, hi = min(span) - MARGIN, max(span) + MARGIN
     coords = [_coord(didx, t, inv) for t in range(lo, hi + 1)]
     vals = [board.get_cell(x, y) for (x, y) in coords]
     out = (coords, vals)

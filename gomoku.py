@@ -41,6 +41,7 @@ COMPLETE_ITER_ONLY = True                # ШАГ 40: огрызок итера�
 NODE_DRIVEN_DEEPENING = True             # ШАГ 41: углублением управляют узлы, не часы (B-01)
 NODE_GROWTH = 3                          # во сколько раз следующая глубина дороже предыдущей
 POSITIONAL_NODE_BUDGET = 24000           # ШАГ 42: бюджет узлов на позиционную фазу (было 8000)
+VCT_DEFENSE_MAX_CANDIDATES = 16          # ШАГ 45: было 10 — точка вилки не влезала в лимит
 MOVE_TIME_LIMIT = 3.0                     # жёсткий лимит секунд на ход ИИ
 _MOVE_DEADLINE = 0.0                      # служебное: когда время истекает
 _TRUNCATED = [0]                          # счётчик обрывов поиска: >0 = бюджет исчерпан
@@ -56,12 +57,20 @@ def _time_up() -> bool:
 
 
 def _zobrist_key(x: int, y: int, player: int) -> int:
-    """Детерминированный 64-битный ключ клетки без состояния RNG."""
-    h = ((x * 0x9E3779B97F4A7C15) ^ (y * 0xBF58476D1CE4E5B9) ^
-         (player * 0x94D049BB133111EB)) & MASK64
-    h = ((h ^ (h >> 30)) * 0xBF58476D1CE4E5B9) & MASK64
-    h = ((h ^ (h >> 27)) * 0x94D049BB133111EB) & MASK64
-    return (h ^ (h >> 31)) & MASK64
+    """Детерминированный 64-битный ключ клетки.
+
+    ШАГ 44: координаты УПАКОВЫВАЮТСЯ в разные битовые поля, а не XOR-ятся
+    произведениями. Старая формула давала коллизии на зеркальных клетках
+    ((-1,1) и (1,-1) — один ключ): 3176 коллизий на 91120 позиций, из-за чего
+    кэш угроз возвращал угрозы чужой позиции.
+    Упаковка инъективна,.mix splitmix64 биективен -> ключи клеток различны.
+    """
+    z = (((x & 0xFFFFFFFF) << 32) | (y & 0xFFFFFFFF)) & MASK64
+    z = (z + player * 0x9E3779B97F4A7C15) & MASK64
+    z = (z + 0x9E3779B97F4A7C15) & MASK64
+    z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & MASK64
+    z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & MASK64
+    return (z ^ (z >> 31)) & MASK64
 
 
 # Константы
@@ -787,7 +796,7 @@ def find_potential_fork(board: Board, player: int) -> Optional[Tuple[int, int]]:
 
 def find_vct_defense(board: Board, player: int, depth: int = 4,
                      known_threat: Optional[Tuple[int, int]] = None,
-                     max_candidates: int = 10) -> Optional[Tuple[int, int]]:
+                     max_candidates: int = VCT_DEFENSE_MAX_CANDIDATES) -> Optional[Tuple[int, int]]:
     """
     Этап 6. Ход, после которого у противника НЕ остаётся VCT.
     Кандидаты prioritized, каждый проверяется повторным поиском.
