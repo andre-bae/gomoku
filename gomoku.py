@@ -176,6 +176,25 @@ class Board:
         return b
 
 
+def win_line(board: Board, x: int, y: int, player: int) -> List[Tuple[int, int]]:
+    """B-19: линия победы через (x,y) только из своих камней; пусто — победы нет.
+    Единое место для UI и Android. Проверка цвета стартовой клетки закрывает
+    баг ложной победы (g14: линия из 4 O и 1 X объявлялась победой O)."""
+    if board.get_cell(x, y) != player:
+        return []
+    for dx, dy in ((1, 0), (0, 1), (1, 1), (1, -1)):
+        cells = [(x, y)]
+        nx, ny = x + dx, y + dy
+        while board.get_cell(nx, ny) == player:
+            cells.append((nx, ny)); nx += dx; ny += dy
+        nx, ny = x - dx, y - dy
+        while board.get_cell(nx, ny) == player:
+            cells.insert(0, (nx, ny)); nx -= dx; ny -= dy
+        if len(cells) >= WIN_LENGTH:
+            return cells
+    return []
+
+
 def check_five(board: Board, player: int) -> bool:
     directions = [(1, 0), (0, 1), (1, 1), (1, -1)]
     for x, y, p in board.move_history:

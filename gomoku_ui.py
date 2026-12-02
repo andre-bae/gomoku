@@ -1158,26 +1158,11 @@ class GomokuApp:
         self.schedule()
 
     def winner_line(self, x, y, p):
-        # ШАГ 37: стартовая клетка ОБЯЗАНА принадлежать p. Без проверки чужой
-        # камень попадал в линию: в партии g14_20261127 после хода X(-3,-1)
-        # линия (-4,-1),(-3,-1),(-2,-1),(-1,-1),(0,-1) объявлялась победой O,
-        # хотя (-3,-1) — крестик. Ложная победа.
-        if self.board.get_cell(x, y) != p:
-            return None
-        for dx, dy in ((1, 0), (0, 1), (1, 1), (1, -1)):
-            cells = [(x, y)]
-            nx, ny = x + dx, y + dy
-            while self.board.get_cell(nx, ny) == p:
-                cells.append((nx, ny))
-                nx += dx;
-                ny += dy
-            nx, ny = x - dx, y - dy
-            while self.board.get_cell(nx, ny) == p:
-                cells.insert(0, (nx, ny))
-                nx -= dx;
-                ny -= dy
-            if len(cells) >= WIN_LENGTH: return cells
-        return None
+        # B-19: победа определяется в движке — единое место для UI и Android.
+        # Проверка цвета стартовой клетки (шаг 37, g14) теперь внутри win_line.
+        from gomoku import win_line
+        line = win_line(self.board, x, y, p)
+        return line if line else None
 
     def place(self, x, y, p, analysis="", elapsed=None):
         if not self.board.make_move(x, y, p): return False

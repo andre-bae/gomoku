@@ -1031,6 +1031,22 @@ def test_quiescence_fires_on_hot():
     assert G._Q_EXT[0] > 0, "продление не сработало на горячей позиции"
 
 
+@case("B-19: win_line не объявляет победу по чужому камню (g14)")
+def test_win_line_no_false_win():
+    from gomoku import win_line
+    b = build([(0, 0)], [(-1, 0), (1, 0), (2, 0), (3, 0)])
+    assert win_line(b, 0, 0, PLAYER_O) == [], "линия с чужим камнем — не победа O"
+    assert win_line(b, -1, 0, PLAYER_O) == [], "4 камня — не пятёрка"
+
+
+@case("B-19: win_line находит настоящую пятёрку")
+def test_win_line_true_five():
+    from gomoku import win_line
+    b = build([(0, 0), (1, 0), (2, 0), (3, 0), (4, 0)], [])
+    line = win_line(b, 2, 0, PLAYER_X)
+    assert len(line) == 5 and all(b.get_cell(x, y) == PLAYER_X for x, y in line)
+
+
 def run_tests(only: Optional[str] = None) -> int:
     passed = failed = known = 0
     print("=" * 70)
