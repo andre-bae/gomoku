@@ -900,6 +900,7 @@ def test_board_integrity_after_search():
 def test_eval_antisymmetry_contest():
     import gomoku as G
     b = build([(0, 0), (1, 1), (2, 0)], [(-2, 1), (-3, 0)])
+    old_flag = G.USE_CONTEST_EVAL
     try:
         for flag in (False, True):
             G.USE_CONTEST_EVAL = flag
@@ -908,7 +909,7 @@ def test_eval_antisymmetry_contest():
                 c = G.evaluate_position(b, PLAYER_O, to_move=tm)
                 assert a == -c, f"антисимметрия нарушена: {a} vs {c} (flag={flag})"
     finally:
-        G.USE_CONTEST_EVAL = False
+        G.USE_CONTEST_EVAL = old_flag
 
 
 @case("Ш39: защита VCT выбирается поиском, а не статикой (g13 ход 10)")
@@ -947,6 +948,34 @@ def test_zobrist_no_mirror_collision():
     a = Board(); a.make_move(0, 0, PLAYER_X); a.make_move(-1, 1, PLAYER_O)
     b = Board(); b.make_move(0, 0, PLAYER_X); b.make_move(1, -1, PLAYER_O)
     assert a.zhash != b.zhash, "зеркальные позиции дают один zhash"
+
+
+@case("C16: обрыв бюджета minimax отмечается счётчиком")
+def test_minimax_budget_truncation_marked():
+    import gomoku as G
+    b = build([(0, 0), (1, 0)], [(5, 5), (6, 5)])
+    G._TRUNCATED[0] = 0
+    G.minimax(b, depth=3, alpha=-10**9, beta=10**9, is_maximizing=True,
+              player=PLAYER_X, budget=[1], tt={})
+    assert G._TRUNCATED[0] > 0, "обрыв бюджета minimax не отмечен счётчиком"
+    assert len(b.move_history) == 4, "доска не восстановлена после обрыва"
+
+
+@case("C16: обрезанная итерация не переписывает завершённый результат")
+def test_truncated_iteration_keeps_complete():
+    import gomoku as G
+    b = build([(0, 0), (1, 0)], [(5, 5), (6, 5)])
+    old = G.POSITIONAL_NODE_BUDGET
+    G.POSITIONAL_NODE_BUDGET = 40
+    try:
+        m = G.get_best_move(b, PLAYER_X)
+        assert m is not None and b.is_empty(m[0], m[1])
+        assert len(b.move_history) == 4, "доска не восстановлена"
+        assert G._TRUNCATED[0] > 0, "обрыв positional-поиска не отмечен"
+        assert G._BEST_COMPLETE[0] is not None
+        assert m == G._BEST_COMPLETE[0], "обрезанная итерация переписала результат"
+    finally:
+        G.POSITIONAL_NODE_BUDGET = old
 
 
 def run_tests(only: Optional[str] = None) -> int:

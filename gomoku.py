@@ -1061,6 +1061,7 @@ def minimax(board: Board, depth: int, alpha: int, beta: int,
 
     if budget is not None:
         if budget[0] <= 0:
+            _TRUNCATED[0] += 1   # C16: обрыв бюджета виден так же, как в VCF/VCT
             return evaluate_position(board, player, to_move=current)
         budget[0] -= 1
 
@@ -1340,6 +1341,7 @@ def _get_best_move_impl(board: Board, player: int) -> Tuple[int, int]:
             break
         t_depth = time.perf_counter()
         nodes_before = mm_budget[0]
+        trunc_before = _TRUNCATED[0]
         done = 0
         best_score = -float('inf')
         local_best = None
@@ -1360,7 +1362,11 @@ def _get_best_move_impl(board: Board, player: int) -> Tuple[int, int]:
                 _BEST_SO_FAR[0] = local_best
         last_iter = time.perf_counter() - t_depth
         last_nodes = nodes_before - mm_budget[0]
-        complete = (done == len(root_moves))
+        complete = (done == len(root_moves)
+                    and _TRUNCATED[0] == trunc_before)   # C16
+        if done == len(root_moves) and not complete:
+            log("  бюджет исчерпан внутри последнего корневого хода — "
+                "итерация НЕ считается завершённой (C16)")
         if local_best is not None:
             root_moves.remove(local_best)
             root_moves.insert(0, local_best)
