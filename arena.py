@@ -24,6 +24,8 @@ CONFIGS = {
     "pvstt": {"USE_PVS": True, "USE_TT_BEST": True},
     "contest": {"USE_CONTEST_EVAL": True},
     "deep": {"USE_CONTEST_EVAL": True, "MAX_SEARCH_DEPTH": 8},
+    "q": {"USE_CONTEST_EVAL": True, "MAX_SEARCH_DEPTH": 6, "USE_QUIESCENCE": True},
+    "qdeep": {"USE_CONTEST_EVAL": True, "MAX_SEARCH_DEPTH": 8, "USE_QUIESCENCE": True},
 }
 
 
@@ -36,7 +38,8 @@ def apply_config(cfg):
     G.USE_TT_BEST = cfg.get("USE_TT_BEST", False)
     G.USE_CONTEST_EVAL = cfg.get("USE_CONTEST_EVAL", False)
     G.MAX_SEARCH_DEPTH = cfg.get("MAX_SEARCH_DEPTH", 6)
-    G.USE_POSITION_CACHE = True
+    G.USE_QUIESCENCE = cfg.get("USE_QUIESCENCE", False)
+    ga.USE_POSITION_CACHE = True
 
 
 def opening(seed, stones):

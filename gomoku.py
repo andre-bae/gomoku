@@ -1071,10 +1071,20 @@ def _quiescence(board: Board, player: int, current: int, alpha: int, beta: int,
         return evaluate_position(board, player, to_move=current)
     _Q_EXT[0] += 1
     is_max = (current == player)
-    candidates = board.get_candidate_moves(radius=2)
-    ordered = _order_moves(board, current, candidates, my_th=cur_th)
+    # ШАГ 52: только форсирующие/защитные ходы — тихие не закрывают угрозу
+    # и лишь жгут бюджет (замер шага 51: d7 3.3с->32.4с, узлов x6.4).
+    cand = set(completion_points(board, other))
+    for t in op_th:
+        if t.kind == LIVE_THREE:
+            cand.update(t.points)
+    cand.update(four_move_candidates(board, current))
+    for t in cur_th:
+        if t.kind == LIVE_THREE:
+            cand.update(t.points)
+    cand = [m for m in cand if board.is_empty(m[0], m[1])]
+    ordered = _order_moves(board, current, cand, my_th=cur_th)
     best = -float('inf') if is_max else float('inf')
-    for (x, y), _ in ordered[:10]:
+    for (x, y), _ in ordered[:6]:
         if budget is not None and budget[0] <= 0:
             _TRUNCATED[0] += 1
             break
