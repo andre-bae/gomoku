@@ -965,17 +965,26 @@ def test_minimax_budget_truncation_marked():
 def test_truncated_iteration_keeps_complete():
     import gomoku as G
     b = build([(0, 0), (1, 0)], [(5, 5), (6, 5)])
-    old = G.POSITIONAL_NODE_BUDGET
-    G.POSITIONAL_NODE_BUDGET = 40
+    old_budget = G.POSITIONAL_NODE_BUDGET
+    old_growth = G.NODE_GROWTH
+    # d1 = 7 узлов (завершена). NODE_GROWTH=1 открывает ворота, бюджет 20:
+    # d2 стартует (остаток 13 >= 7), но завершиться не может: даже при
+    # максимальных отсечениях 7 корней стоят >= 23 узлов (11 + 6*2).
+    # Счётчик здесь не проверяем: бюджет вправе исчерпаться на легальном
+    # листе глубины 0, после которого родитель законно отсекается.
+    G.POSITIONAL_NODE_BUDGET = 20
+    G.NODE_GROWTH = 1
     try:
         m = G.get_best_move(b, PLAYER_X)
         assert m is not None and b.is_empty(m[0], m[1])
         assert len(b.move_history) == 4, "доска не восстановлена"
-        assert G._TRUNCATED[0] > 0, "обрыв positional-поиска не отмечен"
+        assert any("итерация не завершена" in ln for ln in G.DEBUG_LOG), \
+            "ожидалась обрезанная итерация углубления"
         assert G._BEST_COMPLETE[0] is not None
         assert m == G._BEST_COMPLETE[0], "обрезанная итерация переписала результат"
     finally:
-        G.POSITIONAL_NODE_BUDGET = old
+        G.POSITIONAL_NODE_BUDGET = old_budget
+        G.NODE_GROWTH = old_growth
 
 
 def run_tests(only: Optional[str] = None) -> int:
