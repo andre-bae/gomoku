@@ -47,13 +47,15 @@ def analyze(path, top):
         a = parse_analysis(text)
         ai.append({"n": m["n"], "p": m["player"], "xy": (m["x"], m["y"]),
                    "step": a["step"], "lost": a["lost"],
-                   "ev": a["depths"][-1][1] if a["depths"] else None})
+                   "ev": a["depths"][-1][1] if a["depths"] else None,
+                   "d": a["depths"][-1][0] if a["depths"] else None})
     first_lost = next((r["n"] for r in ai if r["lost"]), None)
     drops = []
     for i in range(1, len(ai)):
         a, b = ai[i - 1], ai[i]
-        if a["p"] != b["p"] or a["ev"] is None or b["ev"] is None:
-            continue
+        if (a["p"] != b["p"] or a["ev"] is None or b["ev"] is None
+                or a["d"] != b["d"]):
+            continue   # ШАГ 46: разные глубины несравнимы (качели чёт/нечет)
         d = a["ev"] - b["ev"]
         if d > 0:
             drops.append((d, b["n"]))
@@ -82,8 +84,8 @@ def analyze(path, top):
         before = [m for m in moves if m["n"] < n]
         bx = [(m["x"], m["y"]) for m in before if m["player"] == "X"]
         bo = [(m["x"], m["y"]) for m in before if m["player"] == "O"]
-        lines.append("  ход %d %s сыграл %s шаг=%s оценка=%s%s"
-                     % (n, rec["p"], rec["xy"], rec["step"], rec["ev"],
+        lines.append("  ход %d %s сыграл %s шаг=%s d%s оценка=%s%s"
+                     % (n, rec["p"], rec["xy"], rec["step"], rec["d"], rec["ev"],
                         " ПРОИГРАНА" if rec["lost"] else ""))
         lines.append("    до хода: X=%s | O=%s | ходит %s"
                      % (fmt_cells(bx), fmt_cells(bo), rec["p"]))

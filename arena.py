@@ -18,21 +18,24 @@ from gomoku import Board, PLAYER_X, PLAYER_O, get_best_move, check_five, DEBUG_L
 from bench2 import make_position
 
 CONFIGS = {
-    "base": {},
+    "base": {"USE_CONTEST_EVAL": True, "MAX_SEARCH_DEPTH": 6},
     "pvs": {"USE_PVS": True},
     "tt": {"USE_TT_BEST": True},
     "pvstt": {"USE_PVS": True, "USE_TT_BEST": True},
     "contest": {"USE_CONTEST_EVAL": True},
+    "deep": {"USE_CONTEST_EVAL": True, "MAX_SEARCH_DEPTH": 8},
 }
 
 
 PANICS = [0]
+CLEAR_CACHES = [False]
 
 
 def apply_config(cfg):
     G.USE_PVS = cfg.get("USE_PVS", False)
     G.USE_TT_BEST = cfg.get("USE_TT_BEST", False)
     G.USE_CONTEST_EVAL = cfg.get("USE_CONTEST_EVAL", False)
+    G.MAX_SEARCH_DEPTH = cfg.get("MAX_SEARCH_DEPTH", 6)
     G.USE_POSITION_CACHE = True
 
 
@@ -52,28 +55,37 @@ def play(cfg_x, cfg_o, opens, max_moves, game_limit, tag):
     for (x, y, p) in opens:
         b.make_move(x, y, p)
     t0 = time.perf_counter()
+    winner = "draw"
     while len(b.move_history) < max_moves:
         n = len(b.move_history)
         if time.perf_counter() - t0 > game_limit:
-            print("   %s: лимит партии %.0fс на ходу %d — прерываем" % (tag, game_limit, n), flush=True)
-            return "abort"
+            print("   %s: лимит партии %.0fс на ходу %d — прерываем"
+                  % (tag, game_limit, n), flush=True)
+            winner = "abort"
+            break
         side = PLAYER_X if n % 2 == 0 else PLAYER_O
         apply_config(cfg_x if side == PLAYER_X else cfg_o)
+        if CLEAR_CACHES[0]:
+            ga.clear_threat_cache()
+            ga.clear_line_cache()
+            ga.clear_window_cache()
         mv = get_best_move(b, side)
         if any("время хода исчерпано" in s for s in DEBUG_LOG):
             PANICS[0] += 1
         if mv is None:
-            return "draw"
+            break
         x, y = mv
         if not b.make_move(x, y, side):
             print("   %s: ход на занятую клетку %s — порча доски" % (tag, mv), flush=True)
-            return "O" if side == PLAYER_X else "X"
+            winner = "O" if side == PLAYER_X else "X"
+            break
         if check_five(b, side):
-            return "X" if side == PLAYER_X else "O"
+            winner = "X" if side == PLAYER_X else "O"
+            break
         n = len(b.move_history)
         if n % 10 == 0:
             print("   %s: ход %d, %.0fс" % (tag, n, time.perf_counter() - t0), flush=True)
-    return "draw"
+    return winner, list(b.move_history)
 
 
 def main():
@@ -86,7 +98,10 @@ def main():
     ap.add_argument("--game-limit", type=float, default=180.0, help="секунд на партию")
     ap.add_argument("--max-moves", type=int, default=80)
     ap.add_argument("--stones", type=int, default=6, help="камней в дебюте (2 = длиннее партии)")
+    ap.add_argument("--clear-caches", action="store_true",
+                    help="чистить кэши перед каждым ходом (тест детерминизма)")
     args = ap.parse_args()
+    CLEAR_CACHES[0] = args.clear_caches
     G.MOVE_TIME_LIMIT = args.limit
     if hasattr(G, "POSITIONAL_TIME_LIMIT"):
         G.POSITIONAL_TIME_LIMIT = args.limit
@@ -100,11 +115,13 @@ def main():
     t0 = time.perf_counter()
     for i in range(args.pairs):
         opens = opening(args.seed0 + i * 10, args.stones)
+        seqs = []
         for a_is_x in (True, False):
             cfg_x, cfg_o = (cfg_a, cfg_b) if a_is_x else (cfg_b, cfg_a)
             tag = "дебют %d A=%s" % (i, "X" if a_is_x else "O")
             print(tag + ": играем...", flush=True)
-            winner = play(cfg_x, cfg_o, opens, args.max_moves, args.game_limit, tag)
+            winner, seq = play(cfg_x, cfg_o, opens, args.max_moves, args.game_limit, tag)
+            seqs.append(seq)
             if winner == "abort":
                 aborts += 1
                 s = 0.5
@@ -119,6 +136,15 @@ def main():
             line = "%s: победитель=%s, очко A=%.1f" % (tag, winner, s)
             lines.append(line)
             print(line, flush=True)
+        if cfg_a == cfg_b and len(seqs) == 2 and seqs[0] != seqs[1]:
+            k = 0
+            while (k < min(len(seqs[0]), len(seqs[1]))
+                   and seqs[0][k] == seqs[1][k]):
+                k += 1
+            msg = ("   !! ДЕБЮТ %d: одинаковые конфиги, но партии разошлись на ходу %d: "
+                   "%s против %s" % (i, k + 1, seqs[0][k:k + 1], seqs[1][k:k + 1]))
+            lines.append(msg)
+            print(msg, flush=True)
     p = score_a / total if total else 0.0
     elo_s = "%+.0f" % (-400.0 * math.log10(1.0 / p - 1.0)) if 0.0 < p < 1.0 else "—"
     summary = ("ИТОГ %s против %s: очки A=%.1f/%d (%.0f%%), Elo A=%s, прервано=%d, "
