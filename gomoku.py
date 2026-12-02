@@ -40,12 +40,15 @@ VCT_DEFENSE_SEARCH_SCORE = True          # ШАГ 39: выбор защиты VC
 COMPLETE_ITER_ONLY = True                # ШАГ 40: огрызок итерации не переписывает полный результат
 NODE_DRIVEN_DEEPENING = True             # ШАГ 41: углублением управляют узлы, не часы (B-01)
 NODE_GROWTH = 3                          # во сколько раз следующая глубина дороже предыдущей
-POSITIONAL_NODE_BUDGET = 24000           # ШАГ 42: бюджет узлов на позиционную фазу (было 8000)
+POSITIONAL_NODE_BUDGET = 12000           # ШАГ 48: бюджет срабатывает раньше лимита 3 с при медленной машине
 VCT_DEFENSE_MAX_CANDIDATES = 16          # ШАГ 45: было 10 — точка вилки не влезала в лимит
-MOVE_TIME_LIMIT = 3.0                     # жёсткий лимит секунд на ход ИИ
+MAX_SEARCH_DEPTH = 6                     # ШАГ 49: замер — глубина 7-8 не даёт силы (Elo +58 в пользу 6).
+                                         # Поднимать только после B-24 (качели чёт/нечет).
+MOVE_TIME_LIMIT = 4.0                     # ШАГ 48: запас под бюджет узлов (было 3 с)
 _MOVE_DEADLINE = 0.0                      # служебное: когда время истекает
 _TRUNCATED = [0]                          # счётчик обрывов поиска: >0 = бюджет исчерпан
 _BEST_SO_FAR = [None]                     # лучший ход, найденный поиском в этом ходу ИИ
+_BEST_COMPLETE = [None]                   # ШАГ 48: лучший ход последней ЗАВЕРШЁННОЙ итерации
 
 
 class SearchTimeout(Exception):
@@ -1324,7 +1327,7 @@ def _get_best_move_impl(board: Board, player: int) -> Tuple[int, int]:
 
     last_iter = 0.0
     last_nodes = 0
-    for depth in range(1, 7):
+    for depth in range(1, MAX_SEARCH_DEPTH + 1):
         if NODE_DRIVEN_DEEPENING:
             need = last_nodes * NODE_GROWTH
             if last_nodes and mm_budget[0] < need:
@@ -1363,6 +1366,8 @@ def _get_best_move_impl(board: Board, player: int) -> Tuple[int, int]:
             root_moves.insert(0, local_best)
             if complete or not COMPLETE_ITER_ONLY:
                 best_move = local_best
+            if complete:
+                _BEST_COMPLETE[0] = local_best
             log(f"  глубина {depth}: лучший {local_best}, оценка {best_score}, "
                 f"ходов {done}/{len(root_moves)}, узлов {last_nodes}, "
                 f"заняло {last_iter:.2f} с"
@@ -1385,6 +1390,7 @@ def get_best_move(board: Board, player: int) -> Tuple[int, int]:
     global _MOVE_DEADLINE
     _TRUNCATED[0] = 0
     _BEST_SO_FAR[0] = None
+    _BEST_COMPLETE[0] = None
     base_len = len(board.move_history)
     t0 = time.perf_counter()
     _MOVE_DEADLINE = t0 + MOVE_TIME_LIMIT
@@ -1393,6 +1399,9 @@ def get_best_move(board: Board, player: int) -> Tuple[int, int]:
     except SearchTimeout:
         while len(board.move_history) > base_len:
             board.undo_move()
+        if _BEST_COMPLETE[0] is not None:
+            log(f"  !! время исчерпано — берём завершённую итерацию {_BEST_COMPLETE[0]}")
+            return _BEST_COMPLETE[0]
         if _BEST_SO_FAR[0] is not None:
             log(f"  !! время хода исчерпано — берём лучший найденный {_BEST_SO_FAR[0]}")
             return _BEST_SO_FAR[0]
