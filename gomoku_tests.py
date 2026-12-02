@@ -987,6 +987,50 @@ def test_truncated_iteration_keeps_complete():
         G.NODE_GROWTH = old_growth
 
 
+@case("C17: квесценция не портит доску (g43 п.12)")
+def test_quiescence_board_integrity():
+    import gomoku as G
+    b = build([(0, 0), (1, 1), (-1, 1), (1, -1), (1, 0), (2, 3)],
+              [(-1, 0), (-1, -1), (0, 1), (-2, 2), (1, 2), (-1, 2)])
+    before = (dict(b.grid), list(b.move_history), b.zhash,
+              [{inv: dict(c) for inv, c in d.items()} for d in b.lines])
+    old = G.USE_QUIESCENCE
+    G.USE_QUIESCENCE = True
+    try:
+        G.get_best_move(b, PLAYER_X)
+    finally:
+        G.USE_QUIESCENCE = old
+    after = (dict(b.grid), list(b.move_history), b.zhash,
+             [{inv: dict(c) for inv, c in d.items()} for d in b.lines])
+    assert before == after, "квесценция изменила доску"
+
+
+@case("C17: тихая позиция — квесценция возвращает статику без продлений")
+def test_quiescence_quiet_returns_eval():
+    import gomoku as G
+    b = build([(0, 0), (5, 5)], [(10, 10), (-5, -5)])
+    G._Q_EXT[0] = 0
+    v = G._quiescence(b, PLAYER_X, PLAYER_X, -10**9, 10**9, [1000], {}, 4)
+    assert v == G.evaluate_position(b, PLAYER_X, to_move=PLAYER_X)
+    assert G._Q_EXT[0] == 0, "на тихой позиции продлений быть не должно"
+
+
+@case("C17: продление срабатывает на горячей позиции (g43 п.12)")
+def test_quiescence_fires_on_hot():
+    import gomoku as G
+    b = build([(0, 0), (1, 1), (-1, 1), (1, -1), (1, 0), (2, 3)],
+              [(-1, 0), (-1, -1), (0, 1), (-2, 2), (1, 2), (-1, 2)])
+    G._Q_EXT[0] = 0
+    old = G.USE_QUIESCENCE
+    G.USE_QUIESCENCE = True
+    try:
+        G.minimax(b, depth=5, alpha=-10**9, beta=10**9, is_maximizing=True,
+                  player=PLAYER_X, budget=[80000], tt={})
+    finally:
+        G.USE_QUIESCENCE = old
+    assert G._Q_EXT[0] > 0, "продление не сработало на горячей позиции"
+
+
 def run_tests(only: Optional[str] = None) -> int:
     passed = failed = known = 0
     print("=" * 70)

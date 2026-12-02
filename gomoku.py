@@ -51,6 +51,10 @@ _BEST_SO_FAR = [None]                     # лучший ход, найденн�
 _BEST_COMPLETE = [None]                   # ШАГ 48: лучший ход последней ЗАВЕРШЁННОЙ итерации
 
 
+USE_QUIESCENCE = False                    # ШАГ 51 (B-24): продление листа по угрозам противника
+QUIESCENCE_MAX_EXT = 4                    # потолок продлений на один путь поиска
+_Q_EXT = [0]                              # счётчик сработавших продлений (тесты/probe)
+
 class SearchTimeout(Exception):
     """Служебное исключение: время на ход закончилось."""
 
@@ -1047,6 +1051,53 @@ def _order_moves(board: Board, side: int, candidates,
     return scored
 
 
+def _quiescence(board: Board, player: int, current: int, alpha: int, beta: int,
+                budget, tt, ext: int) -> int:
+    """ШАГ 51 (B-24): продляем лист, пока у противника стороны в ходу есть
+    незакрытая четвёрка/живая тройка. Лечит горизонт-эффект чёт/нечет.
+    Без stand-pat: угрозу надо отвечать, пасовать нельзя."""
+    if _time_up():
+        raise SearchTimeout
+    if board.move_history:
+        lx, ly, lp = board.move_history[-1]
+        if five_through(board, lx, ly, lp):
+            return 10_000_000 if lp == player else -10_000_000
+    cur_th = analyze_threats(board, current)
+    if any(t.kind in (FOUR, LIVE_FOUR) for t in cur_th):
+        return 9_999_999 if current == player else -9_999_999
+    other = PLAYER_O if current == PLAYER_X else PLAYER_X
+    op_th = analyze_threats(board, other)
+    if ext <= 0 or not any(t.kind in (FOUR, LIVE_FOUR, LIVE_THREE) for t in op_th):
+        return evaluate_position(board, player, to_move=current)
+    _Q_EXT[0] += 1
+    is_max = (current == player)
+    candidates = board.get_candidate_moves(radius=2)
+    ordered = _order_moves(board, current, candidates, my_th=cur_th)
+    best = -float('inf') if is_max else float('inf')
+    for (x, y), _ in ordered[:10]:
+        if budget is not None and budget[0] <= 0:
+            _TRUNCATED[0] += 1
+            break
+        if budget is not None:
+            budget[0] -= 1
+        board.make_move(x, y, current)
+        v = _quiescence(board, player, other, alpha, beta, budget, tt, ext - 1)
+        board.undo_move()
+        if is_max:
+            if v > best:
+                best = v
+            alpha = max(alpha, v)
+        else:
+            if v < best:
+                best = v
+            beta = min(beta, v)
+        if beta <= alpha:
+            break
+    if best == -float('inf') or best == float('inf'):
+        return evaluate_position(board, player, to_move=current)
+    return best
+
+
 def minimax(board: Board, depth: int, alpha: int, beta: int,
             is_maximizing: bool, player: int, budget=None, tt=None) -> int:
     """Позиционный поиск alpha-beta с TT.
@@ -1077,6 +1128,9 @@ def minimax(board: Board, depth: int, alpha: int, beta: int,
         return 9_999_999 if current == player else -9_999_999
 
     if depth <= 0:
+        if USE_QUIESCENCE:
+            return _quiescence(board, player, current, alpha, beta, budget, tt,
+                               QUIESCENCE_MAX_EXT)
         return evaluate_position(board, player, to_move=current)
 
     orig_alpha, orig_beta = alpha, beta
@@ -1395,6 +1449,7 @@ def get_best_move(board: Board, player: int) -> Tuple[int, int]:
     """Обёртка: жёсткий лимит времени на ход и гарантия восстановления доски."""
     global _MOVE_DEADLINE
     _TRUNCATED[0] = 0
+    _Q_EXT[0] = 0
     _BEST_SO_FAR[0] = None
     _BEST_COMPLETE[0] = None
     base_len = len(board.move_history)
