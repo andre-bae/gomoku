@@ -1007,6 +1007,17 @@ class GomokuApp:
                        width=max(10, cs * 0.34), capstyle=tk.ROUND, tags="dyn")
         cv.create_line(sx, sy, fx, fy, fill=WIN_C, width=max(2, cs * 0.055),
                        capstyle=tk.ROUND, tags="dyn")
+        if t >= 1.0:
+            text = getattr(self, "win_text", "")
+            if text:
+                size = max(18, min(34, int(self.width // 18)))
+                font = ("Arial", size, "bold")
+                cx, cy = self.width / 2, 34 + size / 2
+                for ox, oy in ((-2, 0), (2, 0), (0, -2), (0, 2)):
+                    cv.create_text(cx + ox, cy + oy, text=text, font=font,
+                                   fill="#ffffff", tags="dyn")
+                cv.create_text(cx, cy, text=text, font=font,
+                               fill="#e01b1b", tags="dyn")
 
     def _draw_ghost(self):
         if not self.hover or not self._can_place() or self._dragging(): return
@@ -1258,6 +1269,13 @@ class GomokuApp:
         self.win_start = time.perf_counter()
         self.record_snapshot = json.loads(json.dumps(self.records))
         winner_moves = sum(1 for _, _, pl in self.board.move_history if pl == p)
+        if winner_moves % 10 == 1 and winner_moves % 100 != 11:
+            word = "ход"
+        elif winner_moves % 10 in (2, 3, 4) and winner_moves % 100 not in (12, 13, 14):
+            word = "хода"
+        else:
+            word = "ходов"
+        self.win_text = "Победа %s за %d %s!" % (player_name(p), winner_moves, word)
         if self.mode == "pvp":
             self._rec_win(self.name_of(p), winner_moves)
             self._rec_loss(self.name_of(other(p)))
