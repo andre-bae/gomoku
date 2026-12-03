@@ -388,7 +388,7 @@ class GomokuApp:
         self._view_h = 1
         self._sb_drag = None
         self._sb_hover = False
-        self._debug_visible = False
+        self.hints_on = False
 
         self._load_state()
         self._build()
@@ -474,18 +474,16 @@ class GomokuApp:
         titles.pack(side=tk.LEFT, padx=(12, 0))
         tk.Label(titles, text="Крестики-нолики: Пять в ряд", bg=BG, fg=TEXT,
                  font=self.F_TITLE, anchor="w").pack(anchor="w")
-        tk.Label(titles, text="Бесконечное поле · тяните мышью · колесо — масштаб",
-                 bg=BG, fg=MUTED, font=self.F_SUB, anchor="w").pack(anchor="w")
 
         acts = tk.Frame(top, bg=BG)
         acts.pack(side=tk.RIGHT)
-        self.btn_records = Chip(acts, "Статистика", self.open_records, "ghost",
-                                height=32, radius=16, font=self.F_SMALL,
-                                parent_bg=BG, width=104)
-        self.btn_records.pack(side=tk.RIGHT, padx=(6, 0))
         self.btn_help = Chip(acts, "?", self.open_help, "ghost", height=32,
                              radius=16, font=self.F_UI, parent_bg=BG, width=34)
         self.btn_help.pack(side=tk.RIGHT)
+        # Отладка: сохранение партии с анализами. В финальной версии кнопку скрыть.
+        self.btn_gear = Chip(acts, "⚙", self.save_game, "ghost", height=32,
+                             radius=16, font=self.F_UI, parent_bg=BG, width=34)
+        self.btn_gear.pack(side=tk.RIGHT, padx=(0, 6))
 
         body = tk.Frame(outer, bg=BG)
         body.pack(fill=tk.BOTH, expand=True, pady=(12, 0))
@@ -561,21 +559,17 @@ class GomokuApp:
 
         pl = tk.Frame(inner, bg=PANEL)
         pl.pack(fill=tk.X, pady=(13, 0))
-        plh = tk.Frame(pl, bg=PANEL)
-        plh.pack(fill=tk.X)
-        tk.Label(plh, text="ИГРОКИ", bg=PANEL, fg=MUTED, font=self.F_EYE).pack(side=tk.LEFT)
-        self.swap_btn = Chip(plh, "⇄", self.swap_players, "ghost", height=24,
-                             radius=8, font=self.F_SMALL, width=30)
-        self.swap_btn.pack(side=tk.RIGHT)
+        tk.Label(pl, text="ИГРОКИ · щёлкните овал, чтобы поменять стороны",
+                 bg=PANEL, fg=MUTED, font=self.F_EYE).pack(anchor="w")
 
         rows = tk.Frame(pl, bg=PANEL)
         rows.pack(fill=tk.X)
         rows.columnconfigure(0, weight=1, uniform="p")
         rows.columnconfigure(1, weight=1, uniform="p")
-        self.chip_x = PlayerChip(rows, PLAYER_X, lambda: self.pick_x(PLAYER_X),
+        self.chip_x = PlayerChip(rows, PLAYER_X, self.swap_players,
                                  self.F_SYM, self.F_NAME)
         self.chip_x.grid(row=0, column=0, sticky="ew", padx=(0, 4))
-        self.chip_o = PlayerChip(rows, PLAYER_O, lambda: self.pick_x(PLAYER_O),
+        self.chip_o = PlayerChip(rows, PLAYER_O, self.swap_players,
                                  self.F_SYM, self.F_NAME)
         self.chip_o.grid(row=0, column=1, sticky="ew", padx=(4, 0))
 
@@ -593,27 +587,20 @@ class GomokuApp:
                              "toggle", height=34, radius=9, font=self.F_SMALL, width=100)
         self.mode_pvp.grid(row=0, column=1, sticky="ew", padx=(4, 0))
 
-        dbg = tk.Frame(inner, bg=PANEL)
-        dbg.pack(fill=tk.X, pady=(13, 0))
-        self.debug_toggle = Chip(dbg, "Отладка ▼", self.toggle_debug, "secondary",
-                                 height=30, radius=8, font=self.F_TINY)
-        self.debug_toggle.pack(fill=tk.X)
-        self.debug_grid = tk.Frame(dbg, bg=PANEL)
-        self.debug_grid.pack(fill=tk.X, pady=(6, 0))
-        self.debug_grid.pack_forget()
-        for c in range(3): self.debug_grid.columnconfigure(c, weight=1, uniform="d")
-
-        specs = [("Анализ 1", self.copy_analysis, 0, 0),
-                 ("Партия 2", self.copy_game, 0, 1),
-                 ("Всё 3", self.copy_all, 0, 2),
-                 ("Просмотр A", self.open_analyses, 1, 0),
-                 ("Сохранить S", self.save_game, 1, 1),
-                 ("Центр C", self.center_last, 1, 2)]
-        for text, cmd, r, c in specs:
-            b = Chip(self.debug_grid, text, cmd, "secondary", height=30, radius=8,
-                     font=self.F_TINY, width=70)
-            b.grid(row=r, column=c, sticky="ew",
-                   padx=(0 if c == 0 else 3, 0 if c == 2 else 3), pady=(0, 5))
+        hp = tk.Frame(inner, bg=PANEL)
+        hp.pack(fill=tk.X, pady=(13, 0))
+        tk.Label(hp, text="ПОМОЩЬ В ИГРЕ", bg=PANEL, fg=MUTED,
+                 font=self.F_EYE).pack(anchor="w", pady=(0, 5))
+        hrow = tk.Frame(hp, bg=PANEL)
+        hrow.pack(fill=tk.X)
+        hrow.columnconfigure(0, weight=1, uniform="h")
+        hrow.columnconfigure(1, weight=1, uniform="h")
+        self.hints_btn = Chip(hrow, "Подсказки", self.toggle_hints, "toggle",
+                              height=34, radius=9, font=self.F_SMALL, width=100)
+        self.hints_btn.grid(row=0, column=0, sticky="ew", padx=(0, 4))
+        self.center_btn = Chip(hrow, "Центр", self.center_last, "secondary",
+                               height=34, radius=9, font=self.F_SMALL, width=100)
+        self.center_btn.grid(row=0, column=1, sticky="ew", padx=(4, 0))
 
         self._bind()
 
@@ -888,7 +875,8 @@ class GomokuApp:
         has_dyn = bool(cv.find_withtag("dyn"))
 
         # FIX: Проверяем, изменились ли данные (ходы, победа, наведение)
-        current_state = (len(self.board.move_history), tuple(self.win_line), self.hover, self.finished)
+        current_state = (len(self.board.move_history), tuple(self.win_line),
+                         self.hover, self.finished, self.hints_on)
         state_changed = (self._drawn_state != current_state)
 
         if dz > 1e-6 or not has_dyn or state_changed:
@@ -896,6 +884,7 @@ class GomokuApp:
             self._draw_fills()
             self._draw_grid()
             self._draw_stones()
+            self._draw_hints()
             self._draw_win(ts)
             self._draw_ghost()
             self._drawn_state = current_state  # Сохраняем текущее состояние
@@ -1029,6 +1018,29 @@ class GomokuApp:
         base = X_COLOR if mark == PLAYER_X else O_COLOR
         self._mark(self.sx(hx) + cs / 2, self.sy(hy) + cs / 2, mark, cs,
                    mix(base, BOARD_A, 0.76))
+
+    def _draw_hints(self):
+        if not self.hints_on or not self.started or self.finished: return
+        from gomoku_analysis import analyze_threats, FOUR, LIVE_FOUR, LIVE_THREE
+        cv = self.canvas
+        cs = self.cs()
+        me = self.turn if self.mode == "pvp" else self.human_mark
+        for side in (me, other(me)):
+            mine = (side == me)
+            for t in analyze_threats(self.board, side):
+                if t.kind in (FOUR, LIVE_FOUR):
+                    col = ACCENT if mine else DANGER
+                elif t.kind == LIVE_THREE:
+                    col = INFO if mine else WARN
+                else:
+                    continue
+                for (x, y) in t.points:
+                    px, py = self.sx(x), self.sy(y)
+                    if px > self.width or px + cs < 0 or py > self.height or py + cs < 0:
+                        continue
+                    round_rect(cv, px + 3, py + 3, px + cs - 3, py + cs - 3,
+                               max(3.0, cs * 0.18), fill=mix(col, BOARD_A, 0.86),
+                               outline=col, width=2, tags="dyn")
 
     # ------------------------------------------------------- ввод
     def _can_place(self):
@@ -1381,7 +1393,7 @@ class GomokuApp:
                               self.turn == PLAYER_X and not self.finished, editing)
         self.chip_o.set_state(self.name_of(PLAYER_O),
                               self.turn == PLAYER_O and not self.finished, editing)
-        self.swap_btn.set_enabled(editing)
+        self.hints_btn.set_enabled(self.started)
         self.mode_ai.set_kind("toggle_on" if self.mode == "ai" else "toggle")
         self.mode_pvp.set_kind("toggle_on" if self.mode == "pvp" else "toggle")
         self.mode_ai.set_enabled(editing)
@@ -1395,14 +1407,10 @@ class GomokuApp:
         n = self.x_count()
         self.moves_line.configure(text="Ходов: %d" % n)
 
-    def toggle_debug(self):
-        self._debug_visible = not self._debug_visible
-        if self._debug_visible:
-            self.debug_grid.pack(fill=tk.X, pady=(6, 0))
-            self.debug_toggle.set_text("Отладка ▲")
-        else:
-            self.debug_grid.pack_forget()
-            self.debug_toggle.set_text("Отладка ▼")
+    def toggle_hints(self):
+        self.hints_on = not self.hints_on
+        self.hints_btn.set_kind("toggle_on" if self.hints_on else "toggle")
+        self.schedule()
 
     # ------------------------------------------------------- окна
     def _modal(self, title, w, h):
@@ -1469,7 +1477,7 @@ class GomokuApp:
           "вертикали или любой диагонали. Знаки ставятся в центры клеток. "
           "Первым всегда ходит X.")
         h2("Перед партией")
-        p("Щёлкните по овалу игрока — так выбирается, кто играет крестиками. "
+        p("Щёлкните по любому овалу игрока — стороны поменяются местами. "
           "Ниже выбирается режим: «С компьютером» или «Два игрока». "
           "Состав и режим доступны только до начала партии.")
         h2("Ход и поле")
@@ -1477,7 +1485,7 @@ class GomokuApp:
           "тяните поле. Колесо меняет масштаб относительно точки под курсором.")
         h2("Счёт ходов")
         p("В правой панели показывается число ходов крестиков.")
-        h2("Кнопки: основная панель")
+        h2("Кнопки")
         kv("Начать игру", "запускает партию с выбранным составом. Во время партии "
                           "кнопка называется «Новая игра» и возвращает к настройке "
                           "состава, очищая поле.")
@@ -1485,22 +1493,11 @@ class GomokuApp:
                          "Нажимайте подряд, чтобы дойти до самого начала партии.")
         kv("↷ Повторить", "возвращает снятые ходы по одному. Список возврата "
                           "очищается, как только сделан новый ход.")
+        kv("Подсказки", "подсвечивает клетки, где сейчас есть четвёрки и открытые "
+                        "тройки. Свои — синим (четвёрки) и голубым (тройки), "
+                        "чужие — красным и оранжевым. Повторное нажатие выключает.")
+        kv("Центр", "наводит камеру на последний ход.")
         kv("Правила игры", "это окно.")
-        kv("Статистика", "победы, поражения и лучшее число ходов. Записи хранятся "
-                         "на этом устройстве.")
-        kv("⇄", "меняет игроков местами, то же, что щелчок по овалу.")
-        h2("Кнопки: отладка")
-        txt.insert("end", "Нужны для проверки движка, в итоговой версии будут скрыты.\n",
-                   "warn")
-        kv("Анализ 1", "копирует разбор последнего хода ИИ: шаги поиска, угрозы, "
-                       "точки достройки, оценки. Нажимать сразу после хода компьютера.")
-        kv("Партия 2", "копирует список всех ходов текстом.")
-        kv("Всё 3", "копирует разборы всех ходов ИИ подряд, с номерами и временем.")
-        kv("Просмотр A", "окно со списком ходов ИИ и полным анализом выбранного хода. "
-                         "Основной инструмент: найти ход, где оценка впервые испортилась.")
-        kv("Сохранить S", "пишет JSON со всеми ходами, анализами и временем. "
-                          "Файл можно загрузить как тестовую позицию.")
-        kv("Центр C", "наводит камеру на последний ход.")
         txt.configure(state="disabled")
         Chip(win, "Понятно", close, "primary", height=40, font=self.F_UI).pack(fill=tk.X, padx=18, pady=14)
         win.protocol("WM_DELETE_WINDOW", close)
