@@ -321,8 +321,8 @@ class PlayerChip(tk.Canvas):
 
 # ---------------------------------------------------------------- приложение
 class GomokuApp:
-    SIDE_W = 352
-    SIDE_NARROW = 300
+    SIDE_W = 300
+    SIDE_NARROW = 280
 
     def __init__(self):
         self.root = tk.Tk()
@@ -503,104 +503,66 @@ class GomokuApp:
                                 takefocus=1, cursor="crosshair")
         self.canvas.pack(fill=tk.BOTH, expand=True, padx=1, pady=1)
 
-        actions = tk.Frame(self.side, bg=PANEL)
-        actions.pack(side=tk.BOTTOM, fill=tk.X, padx=15, pady=(8, 14))
-        tk.Frame(self.side, bg=LINE, height=1).pack(side=tk.BOTTOM, fill=tk.X, padx=15)
-
-        self.primary = Chip(actions, "Начать игру", self.primary_action, "primary",
-                            height=42, radius=10, font=self.F_UI)
-        self.primary.pack(fill=tk.X)
-
-        pair = tk.Frame(actions, bg=PANEL)
-        pair.pack(fill=tk.X, pady=(7, 0))
-        pair.columnconfigure(0, weight=1, uniform="a")
-        pair.columnconfigure(1, weight=1, uniform="a")
-        self.undo_btn = Chip(pair, "↶ Отменить", self.undo, "secondary",
-                             height=38, radius=9, font=self.F_SMALL, width=100)
-        self.undo_btn.grid(row=0, column=0, sticky="ew", padx=(0, 4))
-        self.redo_btn = Chip(pair, "↷ Повторить", self.redo, "secondary",
-                             height=38, radius=9, font=self.F_SMALL, width=100)
-        self.redo_btn.grid(row=0, column=1, sticky="ew", padx=(4, 0))
-
-        self.rules_btn = Chip(actions, "Правила игры", self.open_help, "ghost",
-                              height=34, radius=9, font=self.F_SMALL)
-        self.rules_btn.pack(fill=tk.X, pady=(7, 0))
-
-        wrap = tk.Frame(self.side, bg=PANEL)
-        wrap.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=(15, 9), pady=(14, 6))
-
-        self._scv = tk.Canvas(wrap, width=10, height=10, bg=PANEL,
-                              highlightthickness=0, bd=0, takefocus=0)
-        self._sbar = tk.Canvas(wrap, width=8, height=10, bg=PANEL,
-                               highlightthickness=0, bd=0, takefocus=0)
-        self._sbar.pack(side=tk.RIGHT, fill=tk.Y, padx=(4, 0))
-        self._scv.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-
-        inner = tk.Frame(self._scv, bg=PANEL)
+        inner = tk.Frame(self.side, bg=PANEL)
+        inner.pack(side=tk.TOP, fill=tk.X, padx=16, pady=(16, 12))
         self._inner = inner
-        self._swin = self._scv.create_window(0, 0, anchor="nw", window=inner)
-        inner.bind("<Configure>", self._content_conf)
-        self._scv.bind("<Configure>", self._scroll_conf)
-        self._sbar.bind("<Configure>", lambda e: self._draw_sbar())
-        self._sbar.bind("<ButtonPress-1>", self._sb_down)
-        self._sbar.bind("<B1-Motion>", self._sb_move)
-        self._sbar.bind("<ButtonRelease-1>", lambda e: setattr(self, "_sb_drag", None))
-        self._sbar.bind("<Enter>", self._sb_enter)
-        self._sbar.bind("<Leave>", self._sb_leave)
 
         moves_card = tk.Frame(inner, bg=PANEL_HI, highlightthickness=1,
                               highlightbackground=LINE, highlightcolor=LINE)
         moves_card.pack(fill=tk.X)
         moves_inner = tk.Frame(moves_card, bg=PANEL_HI)
-        moves_inner.pack(fill=tk.X, padx=13, pady=11)
-        self.moves_line = tk.Label(moves_inner, text="Ходов: 0", bg=PANEL_HI,
-                                   fg=ACCENT, font=self.F_SMALL, anchor="w")
-        self.moves_line.pack(fill=tk.X)
+        moves_inner.pack(fill=tk.X, padx=13, pady=8)
+        tk.Label(moves_inner, text="Ходов", bg=PANEL_HI, fg=MUTED,
+                 font=self.F_SMALL, anchor="w").pack(side=tk.LEFT)
+        self.moves_line = tk.Label(moves_inner, text="0", bg=PANEL_HI,
+                                   fg=ACCENT, font=self.F_STAT, anchor="e")
+        self.moves_line.pack(side=tk.RIGHT)
 
-        pl = tk.Frame(inner, bg=PANEL)
-        pl.pack(fill=tk.X, pady=(13, 0))
-        tk.Label(pl, text="ИГРОКИ · щёлкните овал, чтобы поменять стороны",
-                 bg=PANEL, fg=MUTED, font=self.F_EYE).pack(anchor="w")
-
-        rows = tk.Frame(pl, bg=PANEL)
-        rows.pack(fill=tk.X)
+        rows = tk.Frame(inner, bg=PANEL)
+        rows.pack(fill=tk.X, pady=(12, 0))
         rows.columnconfigure(0, weight=1, uniform="p")
         rows.columnconfigure(1, weight=1, uniform="p")
         self.chip_x = PlayerChip(rows, PLAYER_X, self.swap_players,
                                  self.F_SYM, self.F_NAME)
-        self.chip_x.grid(row=0, column=0, sticky="ew", padx=(0, 4))
+        self.chip_x.grid(row=0, column=0, sticky="ew", padx=(0, 5))
         self.chip_o = PlayerChip(rows, PLAYER_O, self.swap_players,
                                  self.F_SYM, self.F_NAME)
-        self.chip_o.grid(row=0, column=1, sticky="ew", padx=(4, 0))
+        self.chip_o.grid(row=0, column=1, sticky="ew", padx=(5, 0))
 
-        md = tk.Frame(inner, bg=PANEL)
-        md.pack(fill=tk.X, pady=(13, 0))
-        tk.Label(md, text="РЕЖИМ ПАРТИИ", bg=PANEL, fg=MUTED, font=self.F_EYE).pack(anchor="w", pady=(0, 5))
-        mrow = tk.Frame(md, bg=PANEL)
-        mrow.pack(fill=tk.X)
+        mrow = tk.Frame(inner, bg=PANEL)
+        mrow.pack(fill=tk.X, pady=(12, 0))
         mrow.columnconfigure(0, weight=1, uniform="m")
         mrow.columnconfigure(1, weight=1, uniform="m")
-        self.mode_ai = Chip(mrow, "С компьютером", lambda: self.set_mode("ai"),
-                            "toggle", height=34, radius=9, font=self.F_SMALL, width=100)
-        self.mode_ai.grid(row=0, column=0, sticky="ew", padx=(0, 4))
-        self.mode_pvp = Chip(mrow, "Два игрока", lambda: self.set_mode("pvp"),
-                             "toggle", height=34, radius=9, font=self.F_SMALL, width=100)
-        self.mode_pvp.grid(row=0, column=1, sticky="ew", padx=(4, 0))
+        self.mode_btn = Chip(mrow, "С компьютером", self.toggle_mode, "secondary",
+                             height=44, radius=10, font=self.F_SMALL, width=100)
+        self.mode_btn.grid(row=0, column=0, sticky="ew", padx=(0, 5))
+        self.hints_btn = Chip(mrow, "Подсказки", self.toggle_hints, "toggle",
+                              height=44, radius=10, font=self.F_SMALL, width=100)
+        self.hints_btn.grid(row=0, column=1, sticky="ew", padx=(5, 0))
 
-        hp = tk.Frame(inner, bg=PANEL)
-        hp.pack(fill=tk.X, pady=(13, 0))
-        tk.Label(hp, text="ПОМОЩЬ В ИГРЕ", bg=PANEL, fg=MUTED,
-                 font=self.F_EYE).pack(anchor="w", pady=(0, 5))
-        hrow = tk.Frame(hp, bg=PANEL)
-        hrow.pack(fill=tk.X)
-        hrow.columnconfigure(0, weight=1, uniform="h")
-        hrow.columnconfigure(1, weight=1, uniform="h")
-        self.hints_btn = Chip(hrow, "Подсказки", self.toggle_hints, "toggle",
-                              height=34, radius=9, font=self.F_SMALL, width=100)
-        self.hints_btn.grid(row=0, column=0, sticky="ew", padx=(0, 4))
-        self.center_btn = Chip(hrow, "Центр", self.center_last, "secondary",
-                               height=34, radius=9, font=self.F_SMALL, width=100)
-        self.center_btn.grid(row=0, column=1, sticky="ew", padx=(4, 0))
+        tk.Frame(self.side, bg=LINE, height=1).pack(side=tk.TOP, fill=tk.X, padx=16)
+
+        actions = tk.Frame(self.side, bg=PANEL)
+        actions.pack(side=tk.TOP, fill=tk.X, padx=16, pady=(12, 16))
+
+        self.primary = Chip(actions, "Начать игру", self.primary_action, "primary",
+                            height=48, radius=12, font=self.F_UI)
+        self.primary.pack(fill=tk.X)
+
+        pair = tk.Frame(actions, bg=PANEL)
+        pair.pack(fill=tk.X, pady=(8, 0))
+        pair.columnconfigure(0, weight=1, uniform="a")
+        pair.columnconfigure(1, weight=1, uniform="a")
+        self.undo_btn = Chip(pair, "↶ Отменить", self.undo, "secondary",
+                             height=44, radius=10, font=self.F_SMALL, width=100)
+        self.undo_btn.grid(row=0, column=0, sticky="ew", padx=(0, 5))
+        self.redo_btn = Chip(pair, "↷ Повторить", self.redo, "secondary",
+                             height=44, radius=10, font=self.F_SMALL, width=100)
+        self.redo_btn.grid(row=0, column=1, sticky="ew", padx=(5, 0))
+
+        self.rules_btn = Chip(actions, "Правила игры", self.open_help, "ghost",
+                              height=40, radius=10, font=self.F_SMALL)
+        self.rules_btn.pack(fill=tk.X, pady=(8, 0))
 
         self._bind()
 
@@ -878,13 +840,16 @@ class GomokuApp:
         current_state = (len(self.board.move_history), tuple(self.win_line),
                          self.hover, self.finished, self.hints_on)
         state_changed = (self._drawn_state != current_state)
+        # Во время анимации состояние не меняется — без этого условия линия победы
+        # не дорастает, а баннер ждёт случайного движения мыши.
+        animating = bool(self.view_anim) or (bool(self.win_line) and ts - self.win_start < 0.62)
 
-        if dz > 1e-6 or not has_dyn or state_changed:
+        if dz > 1e-6 or not has_dyn or state_changed or animating:
             cv.delete("dyn")
             self._draw_fills()
             self._draw_grid()
-            self._draw_stones()
             self._draw_hints()
+            self._draw_stones()
             self._draw_win(ts)
             self._draw_ghost()
             self._drawn_state = current_state  # Сохраняем текущее состояние
@@ -1025,22 +990,22 @@ class GomokuApp:
         cv = self.canvas
         cs = self.cs()
         me = self.turn if self.mode == "pvp" else self.human_mark
-        for side in (me, other(me)):
-            mine = (side == me)
-            for t in analyze_threats(self.board, side):
-                if t.kind in (FOUR, LIVE_FOUR):
-                    col = ACCENT if mine else DANGER
-                elif t.kind == LIVE_THREE:
-                    col = INFO if mine else WARN
-                else:
-                    continue
-                for (x, y) in t.points:
-                    px, py = self.sx(x), self.sy(y)
-                    if px > self.width or px + cs < 0 or py > self.height or py + cs < 0:
-                        continue
-                    round_rect(cv, px + 3, py + 3, px + cs - 3, py + cs - 3,
-                               max(3.0, cs * 0.18), fill=mix(col, BOARD_A, 0.86),
-                               outline=col, width=2, tags="dyn")
+        threats = {side: analyze_threats(self.board, side) for side in (me, other(me))}
+        # Тройки первыми, четвёрки поверх: камень в двух угрозах получит цвет старшей.
+        layers = (((LIVE_THREE,), INFO, WARN),
+                  ((FOUR, LIVE_FOUR), ACCENT, DANGER))
+        for kinds, c_my, c_op in layers:
+            for side in (me, other(me)):
+                col = c_my if side == me else c_op
+                for t in threats[side]:
+                    if t.kind not in kinds: continue
+                    for (x, y) in t.stones:
+                        px, py = self.sx(x), self.sy(y)
+                        if px > self.width or px + cs < 0 or py > self.height or py + cs < 0:
+                            continue
+                        round_rect(cv, px + 2, py + 2, px + cs - 2, py + cs - 2,
+                                   max(3.0, cs * 0.20), fill=mix(col, BOARD_A, 0.78),
+                                   outline=col, width=2, tags="dyn")
 
     # ------------------------------------------------------- ввод
     def _can_place(self):
@@ -1394,10 +1359,8 @@ class GomokuApp:
         self.chip_o.set_state(self.name_of(PLAYER_O),
                               self.turn == PLAYER_O and not self.finished, editing)
         self.hints_btn.set_enabled(self.started)
-        self.mode_ai.set_kind("toggle_on" if self.mode == "ai" else "toggle")
-        self.mode_pvp.set_kind("toggle_on" if self.mode == "pvp" else "toggle")
-        self.mode_ai.set_enabled(editing)
-        self.mode_pvp.set_enabled(editing)
+        self.mode_btn.set_text("С компьютером" if self.mode == "ai" else "Два игрока")
+        self.mode_btn.set_enabled(editing)
         self.primary.set_text("Новая игра" if self.started else "Начать игру")
         can_undo = self.started and bool(self.board.move_history)
         if can_undo and self.mode == "ai":
@@ -1405,7 +1368,10 @@ class GomokuApp:
         self.undo_btn.set_enabled(can_undo)
         self.redo_btn.set_enabled(self.started and bool(self.redo_stack))
         n = self.x_count()
-        self.moves_line.configure(text="Ходов: %d" % n)
+        self.moves_line.configure(text=str(n))
+
+    def toggle_mode(self):
+        self.set_mode("pvp" if self.mode == "ai" else "ai")
 
     def toggle_hints(self):
         self.hints_on = not self.hints_on
@@ -1437,7 +1403,7 @@ class GomokuApp:
         if self._help_win:
             self._help_win.lift()
             return
-        win = self._modal("Правила игры", 720, 660)
+        win = self._modal("Правила игры", 560, 300)
         self._help_win = win
 
         def close():
@@ -1472,32 +1438,9 @@ class GomokuApp:
             txt.insert("end", k + " — ", "k")
             txt.insert("end", s + "\n", "b")
 
-        h2("Правила игры")
         p("Бесконечное поле. Соберите пять своих знаков подряд по горизонтали, "
           "вертикали или любой диагонали. Знаки ставятся в центры клеток. "
           "Первым всегда ходит X.")
-        h2("Перед партией")
-        p("Щёлкните по любому овалу игрока — стороны поменяются местами. "
-          "Ниже выбирается режим: «С компьютером» или «Два игрока». "
-          "Состав и режим доступны только до начала партии.")
-        h2("Ход и поле")
-        p("Коснитесь свободной клетки левой кнопкой мыши. Зажав левую кнопку, "
-          "тяните поле. Колесо меняет масштаб относительно точки под курсором.")
-        h2("Счёт ходов")
-        p("В правой панели показывается число ходов крестиков.")
-        h2("Кнопки")
-        kv("Начать игру", "запускает партию с выбранным составом. Во время партии "
-                          "кнопка называется «Новая игра» и возвращает к настройке "
-                          "состава, очищая поле.")
-        kv("↶ Отменить", "снимает последний ход человека (или обоих игроков в PvP). "
-                         "Нажимайте подряд, чтобы дойти до самого начала партии.")
-        kv("↷ Повторить", "возвращает снятые ходы по одному. Список возврата "
-                          "очищается, как только сделан новый ход.")
-        kv("Подсказки", "подсвечивает клетки, где сейчас есть четвёрки и открытые "
-                        "тройки. Свои — синим (четвёрки) и голубым (тройки), "
-                        "чужие — красным и оранжевым. Повторное нажатие выключает.")
-        kv("Центр", "наводит камеру на последний ход.")
-        kv("Правила игры", "это окно.")
         txt.configure(state="disabled")
         Chip(win, "Понятно", close, "primary", height=40, font=self.F_UI).pack(fill=tk.X, padx=18, pady=14)
         win.protocol("WM_DELETE_WINDOW", close)
