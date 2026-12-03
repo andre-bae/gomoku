@@ -1047,6 +1047,36 @@ def test_win_line_true_five():
     assert len(line) == 5 and all(b.get_cell(x, y) == PLAYER_X for x, y in line)
 
 
+@case("C18: VCF берёт кратчайший выигрыш — живую четвёрку, а не разрывную (g52 х22)")
+def test_vcf_shortest_win_g52():
+    import gomoku as G
+    from gomoku_analysis import completion_points
+    b = build([(0, 1), (1, 2), (2, 3), (3, 4), (3, 2), (0, 0),
+               (-3, 2), (-2, -1), (-4, 0), (-4, 2), (0, 3)],
+              [(-2, 1), (-2, 0), (-1, 0), (4, 5), (-3, 0),
+               (0, -1), (-2, 2), (-3, 1), (-1, -1), (-1, 2)])
+    m = G.search_vcf_shortest(b, player=PLAYER_O, is_attacking=True,
+                              max_moves=8, budget=[2000])
+    assert m is not None, "выигрыш должен быть найден"
+    b.make_move(m[0], m[1], PLAYER_O)
+    pts = completion_points(b, PLAYER_O)
+    b.undo_move()
+    assert len(pts) >= 2, f"ход {m}: точек достройки {len(pts)} — это не кратчайший выигрыш"
+
+@case("C18: кратчайший поиск находит живую четвёрку из живой тройки")
+def test_vcf_shortest_live_four():
+    import gomoku as G
+    from gomoku_analysis import completion_points
+    b = build([(0, 0), (1, 0), (2, 0)], [(10, 10)])
+    m = G.search_vcf_shortest(b, player=PLAYER_X, is_attacking=True,
+                              max_moves=6, budget=[2000])
+    assert m in {(-1, 0), (3, 0)}, f"ожидалась живая четвёрка, получено {m}"
+    b.make_move(m[0], m[1], PLAYER_X)
+    pts = completion_points(b, PLAYER_X)
+    b.undo_move()
+    assert len(pts) >= 2, "живая четвёрка должна иметь 2 точки достройки"
+
+
 def run_tests(only: Optional[str] = None) -> int:
     passed = failed = known = 0
     print("=" * 70)

@@ -31,6 +31,7 @@ NODE_DRIVEN_DEEPENING = True             # ШАГ 41: углублением у�
 NODE_GROWTH = 3                          # во сколько раз следующая глубина дороже предыдущей
 POSITIONAL_NODE_BUDGET = 12000           # ШАГ 48: бюджет срабатывает раньше лимита 3 с при медленной машине
 VCT_DEFENSE_MAX_CANDIDATES = 16          # ШАГ 45: было 10 — точка вилки не влезала в лимит
+VCF_SHORTEST_WIN = True                  # ШАГ 55 (C18): среди выигрывающих ходов брать кратчайший
 MAX_SEARCH_DEPTH = 6                     # ШАГ 49: замер — глубина 7-8 не даёт силы (Elo +58 в пользу 6).
                                          # Поднимать только после B-24 (качели чёт/нечет).
 MOVE_TIME_LIMIT = 4.0                     # ШАГ 48: запас под бюджет узлов (было 3 с)
@@ -454,6 +455,75 @@ def search_vcf(board: Board, depth: int, player: int, is_attacking: bool,
         if all_defenses_lose:
             return move
 
+    return None
+
+
+def search_vcf_shortest(board: Board, player: int, is_attacking: bool,
+                        max_moves: int = 8, budget=None) -> Optional[Tuple[int, int]]:
+    """ШАГ 55 (C18): КРАТЧАЙШИЙ форсированный выигрыш серией четвёрок.
+
+    Класс ошибок, а не одна позиция: среди нескольких выигрывающих ходов
+    берём самый короткий. Перебор по ЧИСЛУ ХОДОВ атакующего (1..max_moves):
+    первый найденный на минимальной длине и есть кратчайший. Глубина поиска
+    здесь не годится — вилка и живая четвёрка «доказываются» на одной глубине.
+    Вилки не через четвёрки здесь не ищутся: их находят ШАГ 4.4/4.5, а при
+    None вызывающий делает fallback на search_vcf.
+    """
+    attacker = player if is_attacking else (PLAYER_O if player == PLAYER_X else PLAYER_X)
+    defender = PLAYER_O if attacker == PLAYER_X else PLAYER_X
+    for length in range(1, max_moves + 1):
+        m = _vcf_win_in(board, attacker, defender, length, budget)
+        if m is not None:
+            return m
+        if budget is not None and budget[0] <= 0:
+            return None
+    return None
+
+
+def _vcf_win_in(board: Board, attacker: int, defender: int,
+                length: int, budget) -> Optional[Tuple[int, int]]:
+    """Ход атакующего, дающий форсированный выигрыш не более чем в `length` его ходов."""
+    if _time_up():
+        raise SearchTimeout
+    if budget is not None:
+        if budget[0] <= 0:
+            _TRUNCATED[0] += 1
+            return None
+        budget[0] -= 1
+
+    win_now = completion_points(board, attacker)
+    if win_now:
+        return sorted(win_now)[0]
+    if length <= 1:
+        return None
+
+    for move in sorted(four_move_candidates(board, attacker)):
+        if _time_up():
+            raise SearchTimeout
+        if budget is not None and budget[0] <= 0:
+            _TRUNCATED[0] += 1
+            break
+        board.make_move(move[0], move[1], attacker)
+        if five_through(board, move[0], move[1], attacker):
+            board.undo_move()
+            return move
+        if completion_points(board, defender):
+            board.undo_move()
+            continue
+        pts = completion_points(board, attacker)
+        if len(pts) >= 2:
+            board.undo_move()
+            return move
+        if len(pts) == 1 and length >= 3:
+            d = sorted(pts)[0]
+            board.make_move(d[0], d[1], defender)
+            sub = _vcf_win_in(board, attacker, defender, length - 1, budget)
+            board.undo_move()          # блок защитника
+            board.undo_move()          # ход атакующего
+            if sub is not None:
+                return move
+            continue
+        board.undo_move()
     return None
 
 
@@ -1276,8 +1346,15 @@ def _get_best_move_impl(board: Board, player: int) -> Tuple[int, int]:
 
     log(f"\n[ШАГ 3] Свой VCF (глубина {vcf_depth})")
     if my_stones >= 3:
-        vcf_move = search_vcf(board, depth=vcf_depth, player=player,
-                              is_attacking=True, budget=vcf_budget)
+        if VCF_SHORTEST_WIN:
+            vcf_move = search_vcf_shortest(board, player=player, is_attacking=True,
+                                           max_moves=max(2, vcf_depth // 2), budget=vcf_budget)
+            if vcf_move is None and vcf_budget[0] > 0:
+                vcf_move = search_vcf(board, depth=vcf_depth, player=player,
+                                      is_attacking=True, budget=vcf_budget)
+        else:
+            vcf_move = search_vcf(board, depth=vcf_depth, player=player,
+                                  is_attacking=True, budget=vcf_budget)
         if vcf_move:
             log(f"  -> НАЙДЕН: {vcf_move}")
             return vcf_move
