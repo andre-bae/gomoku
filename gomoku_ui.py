@@ -52,6 +52,7 @@ GRID_1 = "#bfcbd3"
 BANNER_BG = "#f7c948"
 BANNER_BR = "#8a4b2f"
 BANNER_T = "#6b2737"
+HINT_C = "#f4e396"
 
 BASE = 46
 MIN_ZOOM = 0.55
@@ -491,7 +492,7 @@ class GomokuApp:
         self.side = tk.Frame(body, bg=PANEL, width=self._side_w,
                              highlightthickness=1, highlightbackground=LINE,
                              highlightcolor=LINE)
-        self.side.pack(side=tk.RIGHT, fill=tk.Y, padx=(16, 0))
+        self.side.pack(side=tk.RIGHT, fill=tk.NONE, anchor="n", padx=(16, 0))
         self.side.pack_propagate(False)
 
         self.board_frame = tk.Frame(body, bg=LINE, highlightthickness=1,
@@ -504,22 +505,15 @@ class GomokuApp:
         self.canvas.pack(fill=tk.BOTH, expand=True, padx=1, pady=1)
 
         inner = tk.Frame(self.side, bg=PANEL)
-        inner.pack(side=tk.TOP, fill=tk.X, padx=16, pady=(16, 12))
+        inner.pack(side=tk.TOP, fill=tk.X, padx=16, pady=16)
         self._inner = inner
 
-        moves_card = tk.Frame(inner, bg=PANEL_HI, highlightthickness=1,
-                              highlightbackground=LINE, highlightcolor=LINE)
-        moves_card.pack(fill=tk.X)
-        moves_inner = tk.Frame(moves_card, bg=PANEL_HI)
-        moves_inner.pack(fill=tk.X, padx=13, pady=8)
-        tk.Label(moves_inner, text="Ходов", bg=PANEL_HI, fg=MUTED,
-                 font=self.F_SMALL, anchor="w").pack(side=tk.LEFT)
-        self.moves_line = tk.Label(moves_inner, text="0", bg=PANEL_HI,
-                                   fg=ACCENT, font=self.F_STAT, anchor="e")
-        self.moves_line.pack(side=tk.RIGHT)
+        self.moves_line = tk.Label(inner, text="Ходов: 0", bg=PANEL_HI, fg=ACCENT,
+                                   font=self.F_UI, anchor="w", padx=14, pady=11)
+        self.moves_line.pack(fill=tk.NONE, anchor="w")
 
         rows = tk.Frame(inner, bg=PANEL)
-        rows.pack(fill=tk.X, pady=(12, 0))
+        rows.pack(fill=tk.X, pady=(10, 0))
         rows.columnconfigure(0, weight=1, uniform="p")
         rows.columnconfigure(1, weight=1, uniform="p")
         self.chip_x = PlayerChip(rows, PLAYER_X, self.swap_players,
@@ -529,27 +523,17 @@ class GomokuApp:
                                  self.F_SYM, self.F_NAME)
         self.chip_o.grid(row=0, column=1, sticky="ew", padx=(5, 0))
 
-        mrow = tk.Frame(inner, bg=PANEL)
-        mrow.pack(fill=tk.X, pady=(12, 0))
-        mrow.columnconfigure(0, weight=1, uniform="m")
-        mrow.columnconfigure(1, weight=1, uniform="m")
-        self.mode_btn = Chip(mrow, "С компьютером", self.toggle_mode, "secondary",
-                             height=44, radius=10, font=self.F_SMALL, width=100)
-        self.mode_btn.grid(row=0, column=0, sticky="ew", padx=(0, 5))
-        self.hints_btn = Chip(mrow, "Подсказки", self.toggle_hints, "toggle",
-                              height=44, radius=10, font=self.F_SMALL, width=100)
-        self.hints_btn.grid(row=0, column=1, sticky="ew", padx=(5, 0))
+        self.mode_btn = Chip(inner, "С компьютером", self.mode_or_hints_action,
+                             "secondary", height=44, radius=10, font=self.F_UI)
+        self.mode_btn.pack(fill=tk.X, pady=(10, 0))
 
-        tk.Frame(self.side, bg=LINE, height=1).pack(side=tk.TOP, fill=tk.X, padx=16)
+        tk.Frame(inner, bg=LINE, height=1).pack(fill=tk.X, pady=12)
 
-        actions = tk.Frame(self.side, bg=PANEL)
-        actions.pack(side=tk.TOP, fill=tk.X, padx=16, pady=(12, 16))
-
-        self.primary = Chip(actions, "Начать игру", self.primary_action, "primary",
+        self.primary = Chip(inner, "Начать игру", self.primary_action, "primary",
                             height=48, radius=12, font=self.F_UI)
         self.primary.pack(fill=tk.X)
 
-        pair = tk.Frame(actions, bg=PANEL)
+        pair = tk.Frame(inner, bg=PANEL)
         pair.pack(fill=tk.X, pady=(8, 0))
         pair.columnconfigure(0, weight=1, uniform="a")
         pair.columnconfigure(1, weight=1, uniform="a")
@@ -560,11 +544,12 @@ class GomokuApp:
                              height=44, radius=10, font=self.F_SMALL, width=100)
         self.redo_btn.grid(row=0, column=1, sticky="ew", padx=(5, 0))
 
-        self.rules_btn = Chip(actions, "Правила игры", self.open_help, "ghost",
-                              height=40, radius=10, font=self.F_SMALL)
-        self.rules_btn.pack(fill=tk.X, pady=(8, 0))
-
         self._bind()
+
+        def _fit():
+            self._inner.update_idletasks()
+            self.side.configure(height=self._inner.winfo_reqheight() + 32)
+        self.root.after(60, _fit)
 
     def _bind(self):
         cv = self.canvas
@@ -590,6 +575,9 @@ class GomokuApp:
         if want != self._side_w:
             self._side_w = want
             self.side.configure(width=want)
+
+    def _side_fit(self, e):
+        self.side.configure(height=e.height + 32)
 
     def _first_layout(self):
         w = max(1, self.canvas.winfo_width())
@@ -990,22 +978,20 @@ class GomokuApp:
         cv = self.canvas
         cs = self.cs()
         me = self.turn if self.mode == "pvp" else self.human_mark
-        threats = {side: analyze_threats(self.board, side) for side in (me, other(me))}
-        # Тройки первыми, четвёрки поверх: камень в двух угрозах получит цвет старшей.
-        layers = (((LIVE_THREE,), INFO, WARN),
-                  ((FOUR, LIVE_FOUR), ACCENT, DANGER))
-        for kinds, c_my, c_op in layers:
-            for side in (me, other(me)):
-                col = c_my if side == me else c_op
-                for t in threats[side]:
-                    if t.kind not in kinds: continue
-                    for (x, y) in t.stones:
-                        px, py = self.sx(x), self.sy(y)
-                        if px > self.width or px + cs < 0 or py > self.height or py + cs < 0:
-                            continue
-                        round_rect(cv, px + 2, py + 2, px + cs - 2, py + cs - 2,
-                                   max(3.0, cs * 0.20), fill=mix(col, BOARD_A, 0.78),
-                                   outline=col, width=2, tags="dyn")
+        seen = set()
+        for side in (me, other(me)):
+            for t in analyze_threats(self.board, side):
+                if t.kind not in (FOUR, LIVE_FOUR, LIVE_THREE):
+                    continue
+                for (x, y) in t.stones:
+                    if (x, y) in seen:
+                        continue
+                    seen.add((x, y))
+                    px, py = self.sx(x), self.sy(y)
+                    if px > self.width or px + cs < 0 or py > self.height or py + cs < 0:
+                        continue
+                    round_rect(cv, px + 2, py + 2, px + cs - 2, py + cs - 2,
+                               max(3.0, cs * 0.20), fill=HINT_C, outline="", tags="dyn")
 
     # ------------------------------------------------------- ввод
     def _can_place(self):
@@ -1358,9 +1344,12 @@ class GomokuApp:
                               self.turn == PLAYER_X and not self.finished, editing)
         self.chip_o.set_state(self.name_of(PLAYER_O),
                               self.turn == PLAYER_O and not self.finished, editing)
-        self.hints_btn.set_enabled(self.started)
-        self.mode_btn.set_text("С компьютером" if self.mode == "ai" else "Два игрока")
-        self.mode_btn.set_enabled(editing)
+        if self.started:
+            self.mode_btn.set_text("Подсказки")
+            self.mode_btn.set_kind("toggle_on" if self.hints_on else "toggle")
+        else:
+            self.mode_btn.set_text("С компьютером" if self.mode == "ai" else "Два игрока")
+            self.mode_btn.set_kind("secondary")
         self.primary.set_text("Новая игра" if self.started else "Начать игру")
         can_undo = self.started and bool(self.board.move_history)
         if can_undo and self.mode == "ai":
@@ -1368,14 +1357,20 @@ class GomokuApp:
         self.undo_btn.set_enabled(can_undo)
         self.redo_btn.set_enabled(self.started and bool(self.redo_stack))
         n = self.x_count()
-        self.moves_line.configure(text=str(n))
+        self.moves_line.configure(text="Ходов: %d" % n)
 
     def toggle_mode(self):
         self.set_mode("pvp" if self.mode == "ai" else "ai")
 
+    def mode_or_hints_action(self):
+        if self.started:
+            self.toggle_hints()
+        else:
+            self.toggle_mode()
+
     def toggle_hints(self):
         self.hints_on = not self.hints_on
-        self.hints_btn.set_kind("toggle_on" if self.hints_on else "toggle")
+        self.mode_btn.set_kind("toggle_on" if self.hints_on else "toggle")
         self.schedule()
 
     # ------------------------------------------------------- окна
