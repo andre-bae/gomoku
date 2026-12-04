@@ -41,7 +41,6 @@ X_COLOR = "#2563eb"
 O_COLOR = "#2e8b57"
 LAST_C = "#d32f2f"
 WIN_C = "#0f9a68"
-WARN = "#b45309"
 INFO = "#0e7490"
 DANGER = "#b23a2e"
 BOARD_A = "#fbfcff"
@@ -49,9 +48,6 @@ BOARD_B = "#edf2f8"
 GRID_AX = "#96a6b1"
 GRID_5 = "#a5b5be"
 GRID_1 = "#bfcbd3"
-BANNER_BG = "#f7c948"
-BANNER_BR = "#8a4b2f"
-BANNER_T = "#6b2737"
 HINT_C = "#f4e396"
 
 BASE = 46
@@ -333,16 +329,10 @@ class GomokuApp:
         self.root.minsize(900, 560)
 
         self.F_TITLE = tkfont.Font(family="Segoe UI", size=17, weight="bold")
-        self.F_SUB = tkfont.Font(family="Segoe UI", size=9)
         self.F_UI = tkfont.Font(family="Segoe UI", size=10, weight="bold")
         self.F_SMALL = tkfont.Font(family="Segoe UI", size=9, weight="bold")
-        self.F_TINY = tkfont.Font(family="Segoe UI", size=8)
-        self.F_STAT = tkfont.Font(family="Segoe UI", size=13, weight="bold")
-        self.F_EYE = tkfont.Font(family="Segoe UI", size=8, weight="bold")
         self.F_SYM = tkfont.Font(family="Segoe UI", size=14, weight="bold")
         self.F_NAME = tkfont.Font(family="Segoe UI", size=11, weight="bold")
-        self.F_BAN = tkfont.Font(family="Segoe UI", size=22, weight="bold")
-        self.F_BANS = tkfont.Font(family="Segoe UI", size=11, weight="bold")
         self.F_MONO = tkfont.Font(family="Consolas", size=9)
         self.F_MONOB = tkfont.Font(family="Consolas", size=10, weight="bold")
         self.F_BODY = tkfont.Font(family="Segoe UI", size=10)
@@ -384,11 +374,6 @@ class GomokuApp:
         self._rec_win = None
         self._reset_armed = False
         self._side_w = self.SIDE_W
-        self._sy = 0
-        self._content_h = 1
-        self._view_h = 1
-        self._sb_drag = None
-        self._sb_hover = False
         self.hints_on = False
         self._ai_busy = False
         self._ai_pending = False
@@ -570,7 +555,6 @@ class GomokuApp:
         cv.bind("<B3-Motion>", self._on_pan_move)
         cv.bind("<ButtonRelease-2>", lambda e: setattr(self, "drag", None))
         cv.bind("<ButtonRelease-3>", lambda e: setattr(self, "drag", None))
-        self.root.bind("<MouseWheel>", self._on_root_wheel)
         self.root.bind("<Configure>", self._on_root_conf)
 
     def _on_root_conf(self, e):
@@ -579,9 +563,6 @@ class GomokuApp:
         if want != self._side_w:
             self._side_w = want
             self.side.configure(width=want)
-
-    def _side_fit(self, e):
-        self.side.configure(height=e.height + 32)
 
     def _first_layout(self):
         w = max(1, self.canvas.winfo_width())
@@ -593,82 +574,6 @@ class GomokuApp:
             self._last_view = dict(self.view)
         self.schedule()
 
-    # ------------------------------------------------------- прокрутка панели
-    def _content_conf(self, e):
-        self._content_h = max(1, e.height)
-        self._scv.configure(scrollregion=(0, 0, e.width, self._content_h))
-        self._clamp_scroll()
-        self._draw_sbar()
-
-    def _scroll_conf(self, e):
-        self._view_h = max(1, e.height)
-        self._scv.itemconfigure(self._swin, width=e.width)
-        self._clamp_scroll()
-        self._draw_sbar()
-
-    def _max_scroll(self):
-        return max(0, self._content_h - self._view_h)
-
-    def _clamp_scroll(self):
-        m = self._max_scroll()
-        self._sy = 0 if self._sy < 0 else (m if self._sy > m else self._sy)
-        if self._content_h > 0: self._scv.yview_moveto(self._sy / self._content_h)
-
-    def _scroll_by(self, dy):
-        if self._max_scroll() <= 0: return
-        self._sy += dy
-        self._clamp_scroll()
-        self._draw_sbar()
-
-    def _draw_sbar(self):
-        sb = self._sbar
-        sb.delete("all")
-        h = sb.winfo_height()
-        if h <= 1 or self._max_scroll() <= 0: return
-        round_rect(sb, 1, 0, 7, h, 3, fill=SURFACE, outline="")
-        th = max(30, h * self._view_h / self._content_h)
-        ty = (self._sy / self._max_scroll()) * (h - th)
-        round_rect(sb, 1, ty, 7, ty + th, 3,
-                   fill=ACCENT if (self._sb_hover or self._sb_drag) else LINE_HI, outline="")
-
-    def _sb_enter(self, _):
-        self._sb_hover = True; self._draw_sbar()
-
-    def _sb_leave(self, _):
-        self._sb_hover = False; self._draw_sbar()
-
-    def _sb_down(self, e):
-        if self._max_scroll() <= 0: return
-        h = self._sbar.winfo_height()
-        th = max(30, h * self._view_h / self._content_h)
-        ty = (self._sy / self._max_scroll()) * (h - th)
-        if ty <= e.y <= ty + th:
-            self._sb_drag = (e.y, self._sy)
-        else:
-            self._sy = (e.y - th / 2) / max(1, h - th) * self._max_scroll()
-            self._clamp_scroll()
-            self._draw_sbar()
-            self._sb_drag = (e.y, self._sy)
-
-    def _sb_move(self, e):
-        if not self._sb_drag: return
-        y0, s0 = self._sb_drag
-        h = self._sbar.winfo_height()
-        th = max(30, h * self._view_h / self._content_h)
-        self._sy = s0 + (e.y - y0) / max(1, h - th) * self._max_scroll()
-        self._clamp_scroll()
-        self._draw_sbar()
-
-    def _on_root_wheel(self, e):
-        if self._help_win or self._an_win or self._rec_win: return
-        try:
-            x0 = self._scv.winfo_rootx()
-            y0 = self._scv.winfo_rooty()
-        except Exception:
-            return
-        if x0 <= e.x_root <= x0 + self._scv.winfo_width() and \
-                y0 <= e.y_root <= y0 + self._scv.winfo_height():
-            self._scroll_by(-40 if e.delta > 0 else 40)
 
     # ------------------------------------------------------- геометрия поля
     def cs(self):
@@ -747,24 +652,6 @@ class GomokuApp:
             self.view_anim = None
             self._last_view = dict(self.view)
             self.schedule()
-
-    def center_last(self):
-        if self.last_move:
-            x, y, _ = self.last_move
-            z = self.view["zoom"]
-            self.animate_to({"x": self.width / 2 - (x + 0.5) * BASE * z,
-                             "y": self.height / 2 - (y + 0.5) * BASE * z, "zoom": z})
-        else:
-            self.fit_to_moves(True)
-
-    def ensure_visible(self, x, y):
-        cs = self.cs()
-        px, py = self.sx(x) + cs / 2, self.sy(y) + cs / 2
-        m = 70
-        if m < px < self.width - m and m < py < self.height - m: return
-        z = self.view["zoom"]
-        self.animate_to({"x": self.width / 2 - (x + 0.5) * BASE * z,
-                         "y": self.height / 2 - (y + 0.5) * BASE * z, "zoom": z})
 
     def ensure_line_visible(self):
         m = 64
@@ -1077,14 +964,6 @@ class GomokuApp:
         self.human_move(x, y)
 
     # ------------------------------------------------------- партия
-    def pick_x(self, mark):
-        if self.started: return
-        if self.mode == "pvp":
-            self.pvp_swap = (mark == PLAYER_O)
-        else:
-            self.human_is_x = (mark == PLAYER_X)
-        self._save_state()
-        self._sync()
 
     def swap_players(self):
         if self.started: return
@@ -1262,12 +1141,7 @@ class GomokuApp:
         self.win_start = time.perf_counter()
         self.record_snapshot = json.loads(json.dumps(self.records))
         winner_moves = sum(1 for _, _, pl in self.board.move_history if pl == p)
-        if winner_moves % 10 == 1 and winner_moves % 100 != 11:
-            word = "ход"
-        elif winner_moves % 10 in (2, 3, 4) and winner_moves % 100 not in (12, 13, 14):
-            word = "хода"
-        else:
-            word = "ходов"
+        word = plural(winner_moves, "ход", "хода", "ходов")
         self.win_text = "Победа %s за %d %s!" % (player_name(p), winner_moves, word)
         if self.mode == "pvp":
             self._rec_win(self.name_of(p), winner_moves)
