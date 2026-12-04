@@ -829,9 +829,13 @@ class GomokuApp:
         has_dyn = bool(cv.find_withtag("dyn"))
 
         # FIX: Проверяем, изменились ли данные (ходы, победа, наведение)
+        # ШАГ 65: масштаб обязан быть в ключе состояния. set_zoom_at обновляет
+        # _last_view до отрисовки, поэтому dz всегда 0 — без этой строки зум
+        # копился невидимо и проявлялся только при движении мыши.
         current_state = (len(self.board.move_history), tuple(self.win_line),
                          self.hover, self.finished, self.hints_on,
-                         self.turn, self.mode, self.thinking, self.last_move)
+                         self.turn, self.mode, self.thinking, self.last_move,
+                         self.view["zoom"])
         state_changed = (self._drawn_state != current_state)
         # Во время анимации состояние не меняется — без этого условия линия победы
         # не дорастает, а баннер ждёт случайного движения мыши.
