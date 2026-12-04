@@ -333,7 +333,6 @@ class GomokuApp:
         self.F_SMALL = tkfont.Font(family="Segoe UI", size=9, weight="bold")
         self.F_SYM = tkfont.Font(family="Segoe UI", size=14, weight="bold")
         self.F_NAME = tkfont.Font(family="Segoe UI", size=11, weight="bold")
-        self.F_MONO = tkfont.Font(family="Consolas", size=9)
         self.F_MONOB = tkfont.Font(family="Consolas", size=10, weight="bold")
         self.F_BODY = tkfont.Font(family="Segoe UI", size=10)
         self.F_H3 = tkfont.Font(family="Segoe UI", size=11, weight="bold")
@@ -370,9 +369,6 @@ class GomokuApp:
         self._last_view = {"x": 0.0, "y": 0.0, "zoom": 1.0}
         self._drawn_state = None  # <-- FIX: Для отслеживания изменений состояния
         self._help_win = None
-        self._an_win = None
-        self._rec_win = None
-        self._reset_armed = False
         self._side_w = self.SIDE_W
         self.hints_on = False
         self._ai_busy = False
@@ -1347,173 +1343,8 @@ class GomokuApp:
         win.protocol("WM_DELETE_WINDOW", close)
         win.bind("<Escape>", lambda e: close())
 
-    def open_analyses(self):
-        if self._an_win:
-            self._an_win.lift()
-            return
-        recs = [r for r in self.move_records if r["analysis"]]
-        if not recs: return
-        win = self._modal("Анализы ходов ИИ", 1000, 640)
-        self._an_win = win
 
-        def close():
-            self._an_win = None
-            win.destroy()
-
-        head = tk.Frame(win, bg=PANEL_HI)
-        head.pack(fill=tk.X)
-        tk.Label(head, text="Разбор ходов компьютера", bg=PANEL_HI, fg=TEXT,
-                 font=self.F_TITLE).pack(side=tk.LEFT, padx=18, pady=12)
-        Chip(head, "✕", close, "ghost", height=30, radius=15, font=self.F_UI,
-             parent_bg=PANEL_HI, width=34).pack(side=tk.RIGHT, padx=14)
-
-        body = tk.Frame(win, bg=PANEL)
-        body.pack(fill=tk.BOTH, expand=True, padx=14, pady=12)
-        left = tk.Frame(body, bg=PANEL)
-        left.pack(side=tk.LEFT, fill=tk.Y)
-        lsb = self._sb(left)
-        lb = tk.Listbox(left, width=30, bg=PANEL_HI, fg=TEXT, font=self.F_MONO,
-                        bd=0, highlightthickness=1, highlightbackground=LINE,
-                        selectbackground=ACCENT, selectforeground="#ffffff",
-                        activestyle="none", yscrollcommand=lsb.set)
-        lsb.configure(command=lb.yview)
-        lb.pack(side=tk.LEFT, fill=tk.Y)
-        lsb.pack(side=tk.LEFT, fill=tk.Y)
-
-        right = tk.Frame(body, bg=PANEL)
-        right.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(12, 0))
-        rsb = self._sb(right)
-        hsb = self._sb(right, "horizontal")
-        txt = tk.Text(right, wrap="none", bg=PANEL_HI, fg=TEXT, font=self.F_MONO,
-                      bd=0, highlightthickness=1, highlightbackground=LINE,
-                      padx=12, pady=10, yscrollcommand=rsb.set,
-                      xscrollcommand=hsb.set, cursor="arrow")
-        rsb.configure(command=txt.yview)
-        hsb.configure(command=txt.xview)
-        hsb.pack(side=tk.BOTTOM, fill=tk.X)
-        rsb.pack(side=tk.RIGHT, fill=tk.Y)
-        txt.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-
-        for r in recs:
-            t = r["elapsed"]
-            lb.insert("end", "%3d. %s %-11s %s" % (
-                r["n"], player_name(r["player"]), str(r["move"]),
-                ("%.2fs" % t) if t is not None else ""))
-
-        def select(_=None):
-            sel = lb.curselection()
-            if not sel: return
-            txt.configure(state="normal")
-            txt.delete("1.0", "end")
-            txt.insert("end", recs[sel[0]]["analysis"])
-            txt.configure(state="disabled")
-
-        lb.bind("<<ListboxSelect>>", select)
-        lb.selection_set(0)
-        select()
-        Chip(win, "Закрыть", close, "secondary", height=36, font=self.F_SMALL).pack(fill=tk.X, padx=14, pady=(0, 12))
-        win.protocol("WM_DELETE_WINDOW", close)
-        win.bind("<Escape>", lambda e: close())
-
-    def open_records(self):
-        if self._rec_win:
-            self._rec_win.lift()
-            return
-        win = self._modal("Статистика", 620, 520)
-        self._rec_win = win
-
-        def close():
-            self._rec_win = None
-            self._reset_armed = False
-            win.destroy()
-
-        head = tk.Frame(win, bg=PANEL_HI)
-        head.pack(fill=tk.X)
-        tk.Label(head, text="Рекорды игроков", bg=PANEL_HI, fg=TEXT,
-                 font=self.F_TITLE).pack(side=tk.LEFT, padx=18, pady=12)
-        Chip(head, "✕", close, "ghost", height=30, radius=15, font=self.F_UI,
-             parent_bg=PANEL_HI, width=34).pack(side=tk.RIGHT, padx=14)
-
-        body = tk.Frame(win, bg=PANEL)
-        body.pack(fill=tk.BOTH, expand=True, padx=16, pady=12)
-        tk.Label(body, text="Победы, поражения и лучшее число ходов, за которое "
-                            "собрано пять в ряд.", bg=PANEL, fg=MUTED,
-                 font=self.F_BODY, justify="left", wraplength=560).pack(anchor="w")
-
-        box = tk.Frame(body, bg=PANEL_HI, highlightthickness=1, highlightbackground=LINE)
-        box.pack(fill=tk.BOTH, expand=True, pady=(10, 0))
-        sb = self._sb(box)
-        txt = tk.Text(box, height=10, bg=PANEL_HI, fg=TEXT, font=self.F_MONO,
-                      bd=0, highlightthickness=0, padx=12, pady=10,
-                      yscrollcommand=sb.set, cursor="arrow")
-        sb.configure(command=txt.yview)
-        sb.pack(side=tk.RIGHT, fill=tk.Y)
-        txt.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        txt.tag_configure("hd", foreground=DIM, font=self.F_MONOB)
-        txt.tag_configure("w", foreground=X_COLOR, font=self.F_MONOB)
-        txt.tag_configure("l", foreground=O_COLOR)
-        txt.tag_configure("bst", foreground=WIN_C, font=self.F_MONOB)
-
-        rows = sorted(self.records.items(),
-                      key=lambda kv: (-kv[1]["wins"], kv[1]["best"] or 10 ** 9, kv[0]))
-        txt.insert("end", "%-3s %-22s %7s %9s %8s\n" % ("#", "Игрок", "Победы", "Пораж.", "Мин."), "hd")
-        txt.insert("end", "─" * 54 + "\n", "hd")
-        if not rows: txt.insert("end", "\nПока нет сыгранных партий.\n", "l")
-        for i, (name, r) in enumerate(rows, 1):
-            nm = name if len(name) <= 22 else name[:21] + "…"
-            txt.insert("end", "%-3d %-22s " % (i, nm))
-            txt.insert("end", "%7d " % r["wins"], "w")
-            txt.insert("end", "%9d " % r["losses"], "l")
-            txt.insert("end", "%8s\n" % (r["best"] or "—"), "bst")
-        txt.configure(state="disabled")
-
-        btns = tk.Frame(win, bg=PANEL)
-        btns.pack(fill=tk.X, padx=16, pady=12)
-
-        def disarm():
-            self._reset_armed = False
-            rb.set_text("Сбросить таблицу")
-            rb.set_kind("secondary")
-
-        def reset():
-            if not self._reset_armed:
-                self._reset_armed = True
-                rb.set_text("Точно сбросить?")
-                rb.set_kind("danger")
-                win.after(6000, disarm)
-                return
-            self.records = {}
-            self._save_state()
-            close()
-            self.open_records()
-
-        rb = Chip(btns, "Сбросить таблицу", reset, "secondary", height=36, font=self.F_SMALL)
-        rb.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
-        Chip(btns, "Закрыть", close, "primary", height=36, font=self.F_SMALL).pack(side=tk.LEFT, fill=tk.X, expand=True)
-        win.protocol("WM_DELETE_WINDOW", close)
-        win.bind("<Escape>", lambda e: close())
-
-    # ------------------------------------------------------- буфер / файлы
-    def _clip(self, text):
-        self.root.clipboard_clear()
-        self.root.clipboard_append(text)
-
-    def copy_analysis(self):
-        self._clip(self.last_analysis or "(анализа ещё нет)")
-
-    def copy_game(self):
-        self._clip("\n".join(self.game_log) or "(партия пуста)")
-
-    def copy_all(self):
-        parts = []
-        for r in self.move_records:
-            head = "=== Ход %d: %s %s" % (r["n"], player_name(r["player"]), r["move"])
-            if r["elapsed"] is not None: head += " (%.2f с)" % r["elapsed"]
-            parts.append(head + " ===")
-            parts.append(r["analysis"] or "(ход игрока — без анализа)")
-            parts.append("")
-        self._clip("\n".join(parts) or "(партия пуста)")
-
+    # ------------------------------------------------------- файлы
     def save_game(self):
         if not self.move_records: return
         path = filedialog.asksaveasfilename(
