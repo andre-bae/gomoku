@@ -390,6 +390,9 @@ class GomokuApp:
         self._sb_drag = None
         self._sb_hover = False
         self.hints_on = False
+        self._ai_busy = False
+        self._ai_pending = False
+        self._ai_cancel = None
 
         self._load_state()
         self._build()
@@ -453,6 +456,7 @@ class GomokuApp:
             pass
 
     def _on_close(self):
+        self._cancel_ai()
         self.gen += 1
         self._save_state()
         self.root.destroy()
@@ -826,7 +830,8 @@ class GomokuApp:
 
         # FIX: Проверяем, изменились ли данные (ходы, победа, наведение)
         current_state = (len(self.board.move_history), tuple(self.win_line),
-                         self.hover, self.finished, self.hints_on)
+                         self.hover, self.finished, self.hints_on,
+                         self.turn, self.mode, self.thinking, self.last_move)
         state_changed = (self._drawn_state != current_state)
         # Во время анимации состояние не меняется — без этого условия линия победы
         # не дорастает, а баннер ждёт случайного движения мыши.
@@ -1085,12 +1090,14 @@ class GomokuApp:
             self.human_is_x = not self.human_is_x
         self._save_state()
         self._sync()
+        self.schedule()
 
     def set_mode(self, mode):
         if self.started or mode == self.mode: return
         self.mode = mode
         self._save_state()
         self._sync()
+        self.schedule()
 
     def primary_action(self):
         if self.started:
@@ -1099,6 +1106,7 @@ class GomokuApp:
             self.begin_game()
 
     def _fresh(self):
+        self._cancel_ai()
         self.gen += 1
         self.thinking = False
         self.board = Board()
@@ -1147,7 +1155,7 @@ class GomokuApp:
                                   "analysis": analysis, "elapsed": elapsed})
         self.game_log.append("%d. %s (%s, %s)" % (n, player_name(p), coord(x), coord(y)))
         # ШАГ 36: автопоказ убран — поле не двигается само во время игры.
-        # Игрок сам сдвинет поле или изменит масштаб; кнопка «Центр C» осталась.
+        # Игрок сам сдвинет поле или изменит масштаб.
         self._sync()
         self.schedule()
         return True
@@ -1179,20 +1187,31 @@ class GomokuApp:
         self.after_move(x, y, p)
         return True
 
+    def _cancel_ai(self):
+        """ШАГ 63: расчёт прекращается по требованию, а не доживает до конца."""
+        if self._ai_cancel is not None:
+            self._ai_cancel.set()
+
     def start_ai(self):
-        if self.finished or self.thinking or self.mode != "ai": return
+        if self.finished or self.mode != "ai": return
+        if self._ai_busy:
+            self._ai_pending = True   # старый расчёт отменён; новый — после его выхода
+            return
         self.thinking = True
         self.gen += 1
         gen = self.gen
         snap = self.board.copy()
         ai = self.ai_mark
+        cancel = threading.Event()
+        self._ai_cancel = cancel
+        self._ai_busy = True
         self._sync()
         self.schedule()
         t0 = time.perf_counter()
 
         def work():
             try:
-                move = get_best_move(snap, ai)
+                move = get_best_move(snap, ai, cancel=cancel)
                 text = "\n".join(DEBUG_LOG)
                 err = None
             except Exception as exc:
@@ -1203,10 +1222,17 @@ class GomokuApp:
             except Exception:
                 pass
 
+
         threading.Thread(target=work, daemon=True).start()
 
     def ai_done(self, gen, move, analysis, err, elapsed):
-        if gen != self.gen: return
+        self._ai_busy = False
+        self._ai_cancel = None
+        pending = self._ai_pending
+        self._ai_pending = False
+        if gen != self.gen:
+            if pending: self.start_ai()
+            return
         self.thinking = False
         self.last_analysis = analysis
         if err or move is None:
@@ -1270,6 +1296,7 @@ class GomokuApp:
         if self.mode == "ai" and not any(
                 p == self.human_mark for _, _, p in self.board.move_history):
             return                      # ходов человека ещё нет — отменять нечего
+        self._cancel_ai()
         self.gen += 1
         self.thinking = False
         was_finished = self.finished
@@ -1305,6 +1332,7 @@ class GomokuApp:
 
     def redo(self):
         if not self.started or not self.redo_stack: return
+        self._cancel_ai()
         self.gen += 1
         self.thinking = False
 
