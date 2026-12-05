@@ -37,7 +37,12 @@ jobs:
           restore-keys: buildozer-project-
 
       - name: Build APK
-        run: yes | buildozer -v android debug
+        run: |
+          if ! yes | buildozer -v android debug; then
+            SDK="$HOME/.buildozer/android/platform/android-sdk"
+            yes | "$SDK/tools/bin/sdkmanager" --sdk_root="$SDK" "build-tools;35.0.0"
+            yes | buildozer -v android debug
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
