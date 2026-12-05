@@ -14,3 +14,7 @@ bench_game_*.json
 positions/bench_game_*.json
 arena.txt
 triage.txt
+
+# Сборка Android (buildozer)
+.buildozer/
+bin/
