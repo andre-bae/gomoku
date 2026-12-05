@@ -1,4 +1,5 @@
 from typing import Optional, List, Tuple, Dict
+import threading
 import time
 
 from gomoku_analysis import (
@@ -39,6 +40,7 @@ _MOVE_DEADLINE = 0.0                      # служебное: когда вр�
 _TRUNCATED = [0]                          # счётчик обрывов поиска: >0 = бюджет исчерпан
 _BEST_SO_FAR = [None]                     # лучший ход, найденный поиском в этом ходу ИИ
 _BEST_COMPLETE = [None]                   # ШАГ 48: лучший ход последней ЗАВЕРШЁННОЙ итерации
+_TLS = threading.local()                  # ШАГ 63: отмена принадлежит своему запросу
 
 
 USE_QUIESCENCE = False                    # ШАГ 51 (B-24): продление листа по угрозам противника
@@ -50,6 +52,12 @@ class SearchTimeout(Exception):
 
 
 def _time_up() -> bool:
+    """ШАГ 63: истина по дедлайну ИЛИ по отмене своего запроса.
+    Флаг лежит в thread-local: старый расчёт останавливается даже если новый
+    уже начался — чужой флаг его не сбрасывает."""
+    ev = getattr(_TLS, "cancel", None)
+    if ev is not None and ev.is_set():
+        return True
     return _MOVE_DEADLINE > 0.0 and time.perf_counter() > _MOVE_DEADLINE
 
 
@@ -971,6 +979,8 @@ def choose_resistance_move(board: Board, player: int) -> Tuple[int, int]:
 
     best, best_score = None, -float('inf')
     for m in sorted(candidates):
+        if _time_up():
+            break
         board.make_move(m[0], m[1], player)
         my = analyze_threats(board, player)
         bonus = (1000 * sum(1 for t in my if t.kind in (FOUR, LIVE_FOUR))
@@ -1540,9 +1550,15 @@ def _get_best_move_impl(board: Board, player: int) -> Tuple[int, int]:
     return best_move
 
 
-def get_best_move(board: Board, player: int) -> Tuple[int, int]:
-    """Обёртка: жёсткий лимит времени на ход и гарантия восстановления доски."""
+def get_best_move(board: Board, player: int, cancel=None) -> Tuple[int, int]:
+    """Обёртка: жёсткий лимит времени на ход и гарантия восстановления доски.
+
+    cancel — threading.Event своего запроса: когда его ставят, поиск прекращается
+    на ближайшей проверке узла. Контракт: одновременно выполняется один поиск
+    (это гарантирует вызывающая сторона), поэтому служебные глобалы не делятся.
+    """
     global _MOVE_DEADLINE
+    _TLS.cancel = cancel
     _TRUNCATED[0] = 0
     _Q_EXT[0] = 0
     _BEST_SO_FAR[0] = None
@@ -1565,6 +1581,7 @@ def get_best_move(board: Board, player: int) -> Tuple[int, int]:
         cands = board.get_candidate_moves(radius=1) or [(0, 0)]
         return _order_moves(board, player, cands)[0][0]
     finally:
+        _TLS.cancel = None
         _MOVE_DEADLINE = 0.0
         while len(board.move_history) > base_len:
             board.undo_move()

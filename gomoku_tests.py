@@ -1077,6 +1077,18 @@ def test_vcf_shortest_live_four():
     assert len(pts) >= 2, "живая четвёрка должна иметь 2 точки достройки"
 
 
+@case("Ш63: отмена запроса прекращает поиск, доска цела")
+def test_cancel_event_stops_search():
+    import threading
+    import gomoku as G
+    b = build([(0, 0), (1, 0), (2, 0), (-1, 2)], [(0, 3), (1, 3), (2, 2)])
+    ev = threading.Event()
+    ev.set()
+    m = G.get_best_move(b, PLAYER_X, cancel=ev)
+    assert m is not None and b.is_empty(m[0], m[1]), "отдана занятая клетка"
+    assert len(b.move_history) == 7, "доска не восстановлена после отмены"
+
+
 def run_tests(only: Optional[str] = None) -> int:
     passed = failed = known = 0
     print("=" * 70)
