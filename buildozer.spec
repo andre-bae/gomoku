@@ -16,6 +16,7 @@ android.api = 36
 android.minapi = 24
 android.ndk = 28c
 android.ndk_api = 24
+android.build_tools_version = 36.0.0
 android.accept_sdk_license = True
 android.allow_backup = True
 p4a.branch = master
