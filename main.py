@@ -70,9 +70,10 @@ class BoardView(Widget):
             lo = ox + 0.5 * cell
             hi = ox + (SIDE - 0.5) * cell
             for k in range(SIDE):
-                c = ox + (k + 0.5) * cell
-                Line(points=[c, oy + 0.5 * cell, c, oy + (SIDE - 0.5) * cell], width=dp(0.8))
-                Line(points=[lo, c, hi, c], width=dp(0.8))
+                cx = ox + (k + 0.5) * cell
+                cy = oy + (k + 0.5) * cell
+                Line(points=[cx, oy + 0.5 * cell, cx, oy + (SIDE - 0.5) * cell], width=dp(0.8))
+                Line(points=[lo, cy, hi, cy], width=dp(0.8))
             r = cell * 0.42
             for (gx, gy), p in app.board.grid.items():
                 if not self.visible(gx, gy):
@@ -140,7 +141,20 @@ class GomokuSpikeApp(App):
         root.add_widget(bar)
         self.view_widget = BoardView(self)
         root.add_widget(self.view_widget)
+        Clock.schedule_once(self._apply_insets, 0.1)
         return root
+
+    def _apply_insets(self, *_):
+        try:
+            from jnius import autoclass
+            act = autoclass('org.kivy.android.PythonActivity').mActivity
+            ins = act.getWindow().getDecorView().getRootWindowInsets()
+            if ins is None:
+                return
+            bars = ins.getInsets(autoclass('android.view.WindowInsets$Type').systemBars())
+            self.root.padding = [0, bars.top, 0, bars.bottom]
+        except Exception:
+            pass
 
     def set_status(self, text, stats=''):
         self.status.text = text
