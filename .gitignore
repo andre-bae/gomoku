@@ -19,3 +19,8 @@ triage.txt
 .buildozer/
 bin/
 icon.png
+ui_*.txt
+engine_now.txt
+dead_report.txt
+log.txt
+after_step*.txt
