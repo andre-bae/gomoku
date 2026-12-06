@@ -18,3 +18,4 @@ triage.txt
 # Сборка Android (buildozer)
 .buildozer/
 bin/
+icon.png

@@ -25,7 +25,9 @@ jobs:
       - name: Cache buildozer global (SDK/NDK)
         uses: actions/cache@v4
         with:
-          path: /github/home/.buildozer
+          path: |
+            /github/home/.buildozer
+            /github/home/.android
           key: buildozer-global-${{ hashFiles('buildozer.spec') }}
           restore-keys: buildozer-global-
 
@@ -35,6 +37,9 @@ jobs:
           path: .buildozer
           key: buildozer-project-${{ hashFiles('buildozer.spec') }}
           restore-keys: buildozer-project-
+
+      - name: Generate icon
+        run: python3 make_icon.py
 
       - name: Build APK
         run: |
