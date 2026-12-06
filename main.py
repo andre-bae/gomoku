@@ -94,6 +94,11 @@ class BoardView(Widget):
                     m = cell * 0.10
                     Color(0.85, 0.1, 0.1, 1)
                     Rectangle(pos=(cx - m, cy - m), size=(2 * m, 2 * m))
+            if app.ghost is not None and self.visible(*app.ghost):
+                cx, cy = self.cell_center(*app.ghost)
+                r = cell * 0.42
+                Color(0.05, 0.05, 0.05, 0.45)
+                Line(circle=(cx, cy, r), width=dp(2))
             if app.win:
                 x1, y1 = app.win[0]
                 x2, y2 = app.win[-1]
@@ -108,7 +113,7 @@ class BoardView(Widget):
             return False
         cell = self.touch_to_cell(*touch.pos)
         if cell is not None:
-            self.app.human_move(*cell)
+            self.app.touch_cell(*cell)
         return True
 
 
@@ -121,6 +126,7 @@ class GomokuSpikeApp(App):
         self.thinking = False
         self.win = []
         self.winner = 0
+        self.ghost = None
         root = BoxLayout(orientation='vertical')
         bar = BoxLayout(orientation='horizontal', size_hint_y=None,
                         height=dp(64), padding=dp(6), spacing=dp(6))
@@ -169,6 +175,7 @@ class GomokuSpikeApp(App):
         self.view = (0, 0)
         self.win = []
         self.winner = 0
+        self.ghost = None
         self.set_status('Ваш ход: коснитесь клетки (X)')
         self.view_widget.redraw()
 
@@ -177,9 +184,18 @@ class GomokuSpikeApp(App):
         if abs(gx - vx) > HALF - 1 or abs(gy - vy) > HALF - 1:
             self.view = (gx, gy)
 
-    def human_move(self, gx, gy):
+    def touch_cell(self, gx, gy):
         if self.thinking or self.winner or not self.board.is_empty(gx, gy):
             return
+        if self.ghost == (gx, gy):
+            self.ghost = None
+            self.place_human(gx, gy)
+        else:
+            self.ghost = (gx, gy)
+            self.set_status('Подтвердите ход: коснитесь клетки ещё раз')
+            self.view_widget.redraw()
+
+    def place_human(self, gx, gy):
         self.board.make_move(gx, gy, gomoku.PLAYER_X)
         self.follow(gx, gy)
         line = gomoku.win_line(self.board, gx, gy, gomoku.PLAYER_X)
