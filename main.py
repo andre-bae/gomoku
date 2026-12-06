@@ -122,22 +122,29 @@ class GomokuSpikeApp(App):
         self.winner = 0
         root = BoxLayout(orientation='vertical')
         bar = BoxLayout(orientation='horizontal', size_hint_y=None,
-                        height=dp(56), padding=dp(6), spacing=dp(6))
+                        height=dp(64), padding=dp(6), spacing=dp(6))
+        texts = BoxLayout(orientation='vertical', spacing=dp(2))
         self.status = Label(text='Ваш ход: коснитесь клетки (X)',
-                            halign='left', valign='middle', font_size=dp(15))
+                            halign='left', valign='middle', font_size=dp(14))
         self.status.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
-        btn = Button(text='Новая игра', size_hint_x=None, width=dp(120),
-                     font_size=dp(15))
+        self.stats = Label(text='', halign='left', valign='middle',
+                           font_size=dp(12), color=(0.75, 0.85, 1, 1))
+        self.stats.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
+        texts.add_widget(self.status)
+        texts.add_widget(self.stats)
+        btn = Button(text='Новая игра', size_hint_x=None, width=dp(100),
+                     font_size=dp(14))
         btn.bind(on_release=self.new_game)
-        bar.add_widget(self.status)
+        bar.add_widget(texts)
         bar.add_widget(btn)
         root.add_widget(bar)
         self.view_widget = BoardView(self)
         root.add_widget(self.view_widget)
         return root
 
-    def set_status(self, text):
+    def set_status(self, text, stats=''):
         self.status.text = text
+        self.stats.text = stats
 
     def new_game(self, *_):
         # Во время думанья ИИ ввод заблокирован — устаревших ходов быть не может
@@ -200,14 +207,14 @@ class GomokuSpikeApp(App):
 
     def ai_failed(self, msg):
         self.thinking = False
-        self.set_status('Ошибка ИИ: ' + msg)
+        self.set_status('Ошибка ИИ: ', msg)
         self.view_widget.redraw()
 
     def ai_done(self, move, stats):
         self.thinking = False
         gx, gy = move
         if not self.board.make_move(gx, gy, gomoku.PLAYER_O):
-            self.set_status('ИИ вернул занятую клетку! ' + stats)
+            self.set_status('ИИ вернул занятую клетку! ', stats)
             self.view_widget.redraw()
             return
         self.follow(gx, gy)
@@ -216,7 +223,7 @@ class GomokuSpikeApp(App):
             self.finish(gomoku.PLAYER_O, line)
             return
         n = len(self.board.move_history)
-        self.set_status(f'Ход {n}. Ваш ход (X). ИИ: {stats}')
+        self.set_status(f'Ход {n}. Ваш ход (X)', f'ИИ: {stats}')
         self.view_widget.redraw()
 
     def finish(self, player, line):
