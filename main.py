@@ -19,7 +19,7 @@ from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.label import Label
-from kivy.uix.popup import Popup
+from kivy.uix.modalview import ModalView
 from kivy.uix.widget import Widget
 
 import gomoku
@@ -330,13 +330,28 @@ class GomokuSpikeApp(App):
                 'Касание клетки ставит полупрозрачную метку; повторное касание '
                 'той же клетки подтверждает ход. Поле двигается одним пальцем, '
                 'масштаб меняется щипком двух пальцев.')
+        head = Label(text='Правила игры', font_size=dp(17), bold=True, color=TEXT,
+                     size_hint_y=None, height=dp(28), halign='left', valign='middle')
+        head.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
         body = Label(text=text, halign='left', valign='top', font_size=dp(14),
-                     color=TEXT)
+                     color=MUTED)
         body.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
-        Popup(title='Правила игры', content=body, size_hint=(0.92, None),
-              height=dp(280), title_size=dp(16), title_color=TEXT,
-              background_color=PANEL,
-              separator_color=(0.8, 0.8, 0.85, 1)).open()
+        ok = Button(text='Понятно', size_hint_y=None, height=dp(44),
+                    background_normal='', background_down='',
+                    background_color=ACCENT, color=(1, 1, 1, 1),
+                    font_size=dp(15), bold=True)
+        card = BoxLayout(orientation='vertical', padding=dp(16), spacing=dp(12))
+        card.add_widget(head)
+        card.add_widget(body)
+        card.add_widget(ok)
+        # Светлая карточка: background='' убирает тёмную текстуру темы Kivy,
+        # background_color тогда рисует чистый светлый фон (умножать нечего).
+        view = ModalView(size_hint=(0.92, None), height=dp(340),
+                         background='', background_color=PANEL,
+                         overlay_color=(0.05, 0.07, 0.1, 0.55))
+        ok.bind(on_release=view.dismiss)
+        view.add_widget(card)
+        view.open()
 
     def _apply_insets(self, *_):
         try:
