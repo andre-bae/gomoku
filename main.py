@@ -175,7 +175,6 @@ class BoardView(Widget):
     def on_touch_down(self, touch):
         if not self.collide_point(*touch.pos):
             return False
-        touch.grab(self)
         touch.ud['tap'] = True
         touch.ud['sx'], touch.ud['sy'] = touch.pos
         touch.ud['lx'], touch.ud['ly'] = touch.pos
@@ -187,7 +186,7 @@ class BoardView(Widget):
         return True
 
     def on_touch_move(self, touch):
-        if touch.grab_current is not self or touch.uid not in self._touches:
+        if touch.uid not in self._touches:
             return False
         dx = touch.x - touch.ud['lx']
         dy = touch.y - touch.ud['ly']
@@ -208,9 +207,6 @@ class BoardView(Widget):
         return True
 
     def on_touch_up(self, touch):
-        if touch.grab_current is not self:
-            return False
-        touch.ungrab(self)
         t = self._touches.pop(touch.uid, None)
         if t is None:
             return False
