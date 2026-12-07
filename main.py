@@ -12,12 +12,14 @@ import time
 
 from kivy.app import App
 from kivy.clock import Clock
+from kivy.core.window import Window
 from kivy.graphics import (Color, Ellipse, Line, Rectangle,
                            StencilPush, StencilUse, StencilUnUse, StencilPop)
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.label import Label
+from kivy.uix.popup import Popup
 from kivy.uix.widget import Widget
 
 import gomoku
@@ -25,6 +27,17 @@ import gomoku
 SIDE = 15          # клеток по стороне при масштабе 1.0
 MIN_ZOOM = 0.55    # пределы масштаба — как в настольной версии
 MAX_ZOOM = 2.35
+
+# Палитра панели — как в настольной версии (шаг 85)
+BG = (0.91, 0.929, 0.953, 1)
+PANEL = (1, 1, 1, 1)
+PANEL_HI = (0.961, 0.969, 0.98, 1)
+ACCENT = (0.263, 0.22, 0.792, 1)
+ACCENT_S = (0.933, 0.941, 1, 1)
+TEXT = (0.075, 0.102, 0.141, 1)
+MUTED = (0.365, 0.408, 0.467, 1)
+X_HEX = '2563eb'
+O_HEX = '2e8b57'
 
 class BoardView(Widget):
     """Поле: сетка, камни, жесты (тап-подтверждение, панорама, pinch-zoom)."""
@@ -235,28 +248,95 @@ class GomokuSpikeApp(App):
         self.win = []
         self.winner = 0
         self.ghost = None
+        Window.clearcolor = BG
         root = BoxLayout(orientation='vertical')
-        bar = BoxLayout(orientation='horizontal', size_hint_y=None,
-                        height=dp(64), padding=dp(6), spacing=dp(6))
-        texts = BoxLayout(orientation='vertical', spacing=dp(2))
+        panel = BoxLayout(orientation='vertical', size_hint_y=None,
+                          height=dp(200), padding=dp(10), spacing=dp(8))
+        with panel.canvas.before:
+            Color(*PANEL)
+            self._panel_bg = Rectangle(pos=panel.pos, size=panel.size)
+        panel.bind(pos=self._panel_move, size=self._panel_resize)
+
+        top = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(26))
+        self.moves_label = Label(text='Ходов: 0', halign='left', valign='middle',
+                                 font_size=dp(13), bold=True, color=ACCENT)
+        self.moves_label.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
+        help_btn = Button(text='?', size_hint_x=None, width=dp(34),
+                          background_normal='', background_down='',
+                          background_color=PANEL_HI, color=MUTED, font_size=dp(14))
+        help_btn.bind(on_release=self.open_help)
+        top.add_widget(self.moves_label)
+        top.add_widget(help_btn)
+
+        chips = BoxLayout(orientation='horizontal', size_hint_y=None,
+                          height=dp(44), spacing=dp(8))
+        self.chip_x = Button(text=f'[color=#{X_HEX}]X[/color]  Вы',
+                             markup=True, font_size=dp(14), color=TEXT,
+                             background_normal='', background_down='',
+                             background_color=PANEL)
+        self.chip_o = Button(text=f'[color=#{O_HEX}]O[/color]  Компьютер',
+                             markup=True, font_size=dp(14), color=TEXT,
+                             background_normal='', background_down='',
+                             background_color=PANEL)
+        chips.add_widget(self.chip_x)
+        chips.add_widget(self.chip_o)
+
+        new_btn = Button(text='Новая игра', size_hint_y=None, height=dp(48),
+                         background_normal='', background_down='',
+                         background_color=ACCENT, color=(1, 1, 1, 1),
+                         font_size=dp(15), bold=True)
+        new_btn.bind(on_release=self.new_game)
+
+        texts = BoxLayout(orientation='vertical', size_hint_y=None,
+                          height=dp(34), spacing=dp(2))
         self.status = Label(text='Ваш ход: коснитесь клетки (X)',
-                            halign='left', valign='middle', font_size=dp(14))
+                            halign='left', valign='middle', font_size=dp(13),
+                            color=TEXT)
         self.status.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
         self.stats = Label(text='', halign='left', valign='middle',
-                           font_size=dp(12), color=(0.75, 0.85, 1, 1))
+                           font_size=dp(11), color=MUTED)
         self.stats.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
         texts.add_widget(self.status)
         texts.add_widget(self.stats)
-        btn = Button(text='Новая игра', size_hint_x=None, width=dp(100),
-                     font_size=dp(14))
-        btn.bind(on_release=self.new_game)
-        bar.add_widget(texts)
-        bar.add_widget(btn)
-        root.add_widget(bar)
+
+        panel.add_widget(top)
+        panel.add_widget(chips)
+        panel.add_widget(new_btn)
+        panel.add_widget(texts)
+        root.add_widget(panel)
         self.view_widget = BoardView(self)
         root.add_widget(self.view_widget)
+        self.sync()
         Clock.schedule_once(self._apply_insets, 0.1)
         return root
+
+    def _panel_move(self, inst, val):
+        self._panel_bg.pos = val
+
+    def _panel_resize(self, inst, val):
+        self._panel_bg.size = val
+
+    def x_count(self):
+        return sum(1 for _, _, p in self.board.move_history if p == gomoku.PLAYER_X)
+
+    def sync(self):
+        self.moves_label.text = 'Ходов: %d' % self.x_count()
+        self.chip_x.background_color = ACCENT_S if (self.winner == 0 and not self.thinking) else PANEL
+        self.chip_o.background_color = ACCENT_S if (self.winner == 0 and self.thinking) else PANEL
+
+    def open_help(self, *_):
+        text = ('Бесконечное поле. Соберите пять своих знаков подряд по горизонтали, '
+                'вертикали или любой диагонали. Первым всегда ходит X.\n\n'
+                'Касание клетки ставит полупрозрачную метку; повторное касание '
+                'той же клетки подтверждает ход. Поле двигается одним пальцем, '
+                'масштаб меняется щипком двух пальцев.')
+        body = Label(text=text, halign='left', valign='top', font_size=dp(14),
+                     color=TEXT)
+        body.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
+        Popup(title='Правила игры', content=body, size_hint=(0.92, None),
+              height=dp(280), title_size=dp(16), title_color=TEXT,
+              background_color=PANEL,
+              separator_color=(0.8, 0.8, 0.85, 1)).open()
 
     def _apply_insets(self, *_):
         try:
@@ -286,6 +366,7 @@ class GomokuSpikeApp(App):
         self.winner = 0
         self.ghost = None
         self.set_status('Ваш ход: коснитесь клетки (X)')
+        self.sync()
         self.view_widget.redraw()
 
     def follow(self, gx, gy):
@@ -315,6 +396,7 @@ class GomokuSpikeApp(App):
             return
         self.thinking = True
         self.set_status('ИИ думает…')
+        self.sync()
         self.view_widget.redraw()
         snapshot = self.board.copy()
         threading.Thread(target=self.ai_worker, args=(snapshot,), daemon=True).start()
@@ -348,11 +430,13 @@ class GomokuSpikeApp(App):
 
     def ai_failed(self, msg):
         self.thinking = False
+        self.sync()
         self.set_status('Ошибка ИИ: ', msg)
         self.view_widget.redraw()
 
     def ai_done(self, move, stats):
         self.thinking = False
+        self.sync()
         gx, gy = move
         if not self.board.make_move(gx, gy, gomoku.PLAYER_O):
             self.set_status('ИИ вернул занятую клетку! ', stats)
@@ -370,6 +454,7 @@ class GomokuSpikeApp(App):
     def finish(self, player, line):
         self.winner = player
         self.win = line
+        self.sync()
         n = self.board.count_stones(player)
         self.set_status(f'Победа {gomoku.player_name(player)} за {n} ходов!')
         self.view_widget.redraw()
