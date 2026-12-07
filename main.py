@@ -13,7 +13,7 @@ import time
 from kivy.app import App
 from kivy.clock import Clock
 from kivy.core.window import Window
-from kivy.graphics import (Color, Ellipse, Line, Rectangle,
+from kivy.graphics import (Color, Line, Rectangle,
                            StencilPush, StencilUse, StencilUnUse, StencilPop)
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
@@ -39,6 +39,21 @@ MUTED = (0.365, 0.408, 0.467, 1)
 X_HEX = '2563eb'
 O_HEX = '2e8b57'
 
+# Палитра поля — как в настольной версии (шаг 87)
+BOARD_A = (0.984, 0.988, 1.0)
+BOARD_B = (0.929, 0.949, 0.973)
+GRID_AX = (0.588, 0.651, 0.694)
+GRID_5 = (0.647, 0.710, 0.745)
+GRID_1 = (0.749, 0.796, 0.827)
+X_COLOR = (0.145, 0.388, 0.922)
+O_COLOR = (0.180, 0.545, 0.341)
+LAST_C = (0.827, 0.184, 0.184)
+WIN_C = (0.059, 0.604, 0.408)
+
+def mix(c1, c2, t):
+    t = 0.0 if t < 0 else (1.0 if t > 1 else t)
+    return tuple(c1[k] + (c2[k] - c1[k]) * t for k in range(3))
+
 class BoardView(Widget):
     """Поле: сетка, камни, жесты (тап-подтверждение, панорама, pinch-zoom)."""
 
@@ -59,13 +74,14 @@ class BoardView(Widget):
         return self.center_y + (gy - self.app.view[1]) * self.cell()
 
     def cell_center(self, gx, gy):
-        return self.sx(gx), self.sy(gy)
+        # Центр клетки (gx, gy): целые мировые координаты — границы клеток.
+        return self.sx(gx + 0.5), self.sy(gy + 0.5)
 
     def touch_to_cell(self, tx, ty):
         cell = self.cell()
         gx = self.app.view[0] + (tx - self.center_x) / cell
         gy = self.app.view[1] + (ty - self.center_y) / cell
-        return int(math.floor(gx + 0.5)), int(math.floor(gy + 0.5))
+        return int(math.floor(gx)), int(math.floor(gy))
 
     def pan(self, dx, dy):
         cell = self.cell()
@@ -111,6 +127,28 @@ class BoardView(Widget):
                     t1 = r
         return (ax + t0 * dx, ay + t0 * dy, ax + t1 * dx, ay + t1 * dy)
 
+    def _mark(self, cx, cy, mark, color, glow=False):
+        cell = self.cell()
+        half = cell * 0.29
+        if mark == gomoku.PLAYER_X:
+            w = max(dp(1.0), cell * 0.05)
+            p1 = [cx - half, cy - half, cx + half, cy + half]
+            p2 = [cx + half, cy - half, cx - half, cy + half]
+            if glow:
+                Color(*mix(color, BOARD_A, 0.72), 1)
+                Line(points=p1, width=w + dp(3), cap='round')
+                Line(points=p2, width=w + dp(3), cap='round')
+            Color(*color, 1)
+            Line(points=p1, width=w, cap='round')
+            Line(points=p2, width=w, cap='round')
+        else:
+            w = max(dp(1.0), cell * 0.045)
+            if glow:
+                Color(*mix(color, BOARD_A, 0.72), 1)
+                Line(circle=(cx, cy, half), width=w + dp(3))
+            Color(*color, 1)
+            Line(circle=(cx, cy, half), width=w)
+
     def redraw(self, *_):
         self.canvas.clear()
         app = self.app
@@ -119,71 +157,76 @@ class BoardView(Widget):
             StencilPush()
             Rectangle(pos=self.pos, size=self.size)
             StencilUse()
-            Color(0.85, 0.73, 0.55, 1)
-            Rectangle(pos=self.pos, size=self.size)
+            # Ледяной фон с вертикальным градиентом — как в настольной версии.
+            n = 16
+            for i in range(n):
+                t = i / (n - 1)
+                glow = max(0.0, 1 - abs(t - 0.42) / 0.62)
+                col = mix(mix(BOARD_A, BOARD_B, t), (1, 1, 1), glow * 0.55)
+                Color(*col, 1)
+                Rectangle(pos=(self.x, self.y + self.height * i / n),
+                          size=(self.width, self.height / n + 1))
             vx, vy = app.view
             gx0 = int(math.floor(vx - self.width / (2 * cell))) - 1
             gx1 = int(math.ceil(vx + self.width / (2 * cell))) + 1
             gy0 = int(math.floor(vy - self.height / (2 * cell))) - 1
             gy1 = int(math.ceil(vy + self.height / (2 * cell))) + 1
-            # Сетка всегда по всем клеткам — без скачка «15×15 -> 5×9».
-            # Ось и кратные 5 темнее/толще как ориентир, остальные светлее.
+            # Подсветка клеток победной пятёрки — под сеткой и знаками.
+            for (gx, gy) in app.win:
+                px, py = self.sx(gx), self.sy(gy)
+                if px > self.right or px + cell < self.x or py > self.top or py + cell < self.y:
+                    continue
+                Color(*mix(WIN_C, BOARD_A, 0.88), 1)
+                Rectangle(pos=(px + 1, py + 1), size=(cell - 2, cell - 2))
+            # Сетка по границам клеток; ось и кратные 5 темнее как ориентир.
             for gx in range(gx0, gx1 + 1):
                 if gx == 0:
-                    Color(0.22, 0.15, 0.08, 1)
+                    Color(*GRID_AX, 1)
                     w = dp(1.2)
                 elif gx % 5 == 0:
-                    Color(0.35, 0.25, 0.15, 1)
+                    Color(*GRID_5, 1)
                     w = dp(0.8)
                 else:
-                    Color(0.55, 0.45, 0.32, 1)
+                    Color(*GRID_1, 1)
                     w = dp(0.6)
                 px = self.sx(gx)
                 Line(points=[px, self.y, px, self.top], width=w)
             for gy in range(gy0, gy1 + 1):
                 if gy == 0:
-                    Color(0.22, 0.15, 0.08, 1)
+                    Color(*GRID_AX, 1)
                     w = dp(1.2)
                 elif gy % 5 == 0:
-                    Color(0.35, 0.25, 0.15, 1)
+                    Color(*GRID_5, 1)
                     w = dp(0.8)
                 else:
-                    Color(0.55, 0.45, 0.32, 1)
+                    Color(*GRID_1, 1)
                     w = dp(0.6)
                 py = self.sy(gy)
                 Line(points=[self.x, py, self.right, py], width=w)
-            r = cell * 0.42
+            # Знаки: крестики X и кольца O; последний ход — красный с ореолом.
             pad = cell
+            last = app.board.move_history[-1][:2] if app.board.move_history else None
+            glow_ok = cell >= dp(20)
             for (gx, gy), p in app.board.grid.items():
                 cx, cy = self.cell_center(gx, gy)
                 if not (self.x - pad < cx < self.right + pad and
                         self.y - pad < cy < self.top + pad):
                     continue
-                if p == gomoku.PLAYER_X:
-                    Color(0.05, 0.05, 0.05, 1)
-                else:
-                    Color(0.97, 0.97, 0.97, 1)
-                Ellipse(pos=(cx - r, cy - r), size=(2 * r, 2 * r))
-                if p == gomoku.PLAYER_O:
-                    Color(0.3, 0.3, 0.3, 1)
-                    Line(circle=(cx, cy, r), width=dp(0.8))
-            if app.board.move_history:
-                gx, gy, _ = app.board.move_history[-1]
-                cx, cy = self.cell_center(gx, gy)
-                m = cell * 0.10
-                Color(0.85, 0.1, 0.1, 1)
-                Rectangle(pos=(cx - m, cy - m), size=(2 * m, 2 * m))
-            if app.ghost is not None:
-                cx, cy = self.cell_center(*app.ghost)
-                Color(0.05, 0.05, 0.05, 0.45)
-                Line(circle=(cx, cy, r), width=dp(2))
+                is_last = (gx, gy) == last
+                color = LAST_C if is_last else (X_COLOR if p == gomoku.PLAYER_X else O_COLOR)
+                self._mark(cx, cy, p, color, glow=is_last and glow_ok)
             if app.win:
                 a = self.cell_center(*app.win[0])
                 b = self.cell_center(*app.win[-1])
                 seg = self._clip_line(a[0], a[1], b[0], b[1])
                 if seg:
-                    Color(0.85, 0.1, 0.1, 1)
-                    Line(points=list(seg), width=dp(2.5))
+                    Color(*mix(WIN_C, BOARD_A, 0.80), 1)
+                    Line(points=list(seg), width=max(dp(5), cell * 0.17), cap='round')
+                    Color(*WIN_C, 1)
+                    Line(points=list(seg), width=max(dp(1), cell * 0.028), cap='round')
+            if app.ghost is not None:
+                cx, cy = self.cell_center(*app.ghost)
+                self._mark(cx, cy, gomoku.PLAYER_X, mix(X_COLOR, BOARD_A, 0.6))
             StencilUnUse()
             Rectangle(pos=self.pos, size=self.size)
             StencilPop()
@@ -242,7 +285,7 @@ class GomokuSpikeApp(App):
 
     def build(self):
         self.board = gomoku.Board()
-        self.view = [0.0, 0.0]   # центр вида в мировых координатах (плавающий)
+        self.view = [0.5, 0.5]   # центр вида: клетка (0,0) в центре экрана
         self.zoom = 1.0
         self.thinking = False
         self.win = []
@@ -326,7 +369,8 @@ class GomokuSpikeApp(App):
 
     def open_help(self, *_):
         text = ('Бесконечное поле. Соберите пять своих знаков подряд по горизонтали, '
-                'вертикали или любой диагонали. Первым всегда ходит X.\n\n'
+                'вертикали или любой диагонали. Знаки ставятся в центры клеток. '
+                'Первым всегда ходит X.\n\n'
                 'Касание клетки ставит полупрозрачную метку; повторное касание '
                 'той же клетки подтверждает ход. Поле двигается одним пальцем, '
                 'масштаб меняется щипком двух пальцев.')
@@ -375,7 +419,7 @@ class GomokuSpikeApp(App):
         if self.thinking:
             return
         self.board = gomoku.Board()
-        self.view = [0.0, 0.0]
+        self.view = [0.5, 0.5]
         self.zoom = 1.0
         self.win = []
         self.winner = 0
@@ -389,7 +433,7 @@ class GomokuSpikeApp(App):
         px, py = w.cell_center(gx, gy)
         m = dp(24)
         if not (w.x + m < px < w.right - m and w.y + m < py < w.top - m):
-            self.view = [float(gx), float(gy)]
+            self.view = [gx + 0.5, gy + 0.5]
 
     def touch_cell(self, gx, gy):
         if self.thinking or self.winner or not self.board.is_empty(gx, gy):
