@@ -113,27 +113,30 @@ class BoardView(Widget):
             gx1 = int(math.ceil(vx + self.width / (2 * cell))) + 1
             gy0 = int(math.floor(vy - self.height / (2 * cell))) - 1
             gy1 = int(math.ceil(vy + self.height / (2 * cell))) + 1
-            step = 1 if cell >= dp(15) else 5
+            # Сетка всегда по всем клеткам — без скачка «15×15 -> 5×9».
+            # Ось и кратные 5 темнее/толще как ориентир, остальные светлее.
             for gx in range(gx0, gx1 + 1):
-                if step > 1 and gx % 5 and gx != 0:
-                    continue
                 if gx == 0:
                     Color(0.22, 0.15, 0.08, 1)
                     w = dp(1.2)
-                else:
+                elif gx % 5 == 0:
                     Color(0.35, 0.25, 0.15, 1)
                     w = dp(0.8)
+                else:
+                    Color(0.55, 0.45, 0.32, 1)
+                    w = dp(0.6)
                 px = self.sx(gx)
                 Line(points=[px, self.y, px, self.top], width=w)
             for gy in range(gy0, gy1 + 1):
-                if step > 1 and gy % 5 and gy != 0:
-                    continue
                 if gy == 0:
                     Color(0.22, 0.15, 0.08, 1)
                     w = dp(1.2)
-                else:
+                elif gy % 5 == 0:
                     Color(0.35, 0.25, 0.15, 1)
                     w = dp(0.8)
+                else:
+                    Color(0.55, 0.45, 0.32, 1)
+                    w = dp(0.6)
                 py = self.sy(gy)
                 Line(points=[self.x, py, self.right, py], width=w)
             r = cell * 0.42
