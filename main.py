@@ -1,9 +1,10 @@
-"""Gomoku — спайк APK (шаг 69).
+"""Gomoku — Android-версия (Kivy), перенос интерфейса настольной версии.
 
-Минимальное приложение: окно 15x15 в бесконечное поле, ход человека X
-касанием клетки, один ответный ход ИИ O фоновым потоком. Цель спайка:
-APK собирается в GitHub Actions и движок работает на телефоне.
-Панорама пальцем и pinch-zoom — шаг 82. Уровни, подсказки, отмена — впереди.
+Бесконечное поле, ход касанием с подтверждением, панорама и pinch-zoom,
+панель как в настольной версии (счётчик, карточки игроков со сменой стороны,
+подсказки, отмена/повтор, баннер победы), ход ИИ фоновым потоком с отменой.
+APK собирается в GitHub Actions (buildozer.spec + .github/workflows/apk.yml).
+Уровни сложности, режим «Два игрока», статистика — следующая версия.
 """
 import math
 import re
@@ -381,6 +382,8 @@ class GomokuSpikeApp(App):
                              background_color=PANEL)
         chips.add_widget(self.chip_x)
         chips.add_widget(self.chip_o)
+        self.chip_x.bind(on_release=self.swap_sides)
+        self.chip_o.bind(on_release=self.swap_sides)
 
         new_btn = Button(text='Новая игра', size_hint_y=None, height=dp(48),
                          background_normal='', background_down='',
@@ -446,8 +449,11 @@ class GomokuSpikeApp(App):
 
     def sync(self):
         self.moves_label.text = 'Ходов: %d' % self.x_count()
-        self.chip_x.background_color = ACCENT_S if (self.winner == 0 and not self.thinking) else PANEL
-        self.chip_o.background_color = ACCENT_S if (self.winner == 0 and self.thinking) else PANEL
+        self.chip_x.text = f'[color=#{X_HEX}]X[/color]  ' + ('Вы' if self.human_is_x else 'Компьютер')
+        self.chip_o.text = f'[color=#{O_HEX}]O[/color]  ' + ('Компьютер' if self.human_is_x else 'Вы')
+        turn = gomoku.PLAYER_X if len(self.board.move_history) % 2 == 0 else gomoku.PLAYER_O
+        self.chip_x.background_color = ACCENT_S if (self.winner == 0 and turn == gomoku.PLAYER_X) else PANEL
+        self.chip_o.background_color = ACCENT_S if (self.winner == 0 and turn == gomoku.PLAYER_O) else PANEL
         self.hints_btn.background_color = ACCENT if self.hints_on else PANEL_HI
         self.hints_btn.color = (1, 1, 1, 1) if self.hints_on else MUTED
         can_undo = any(p == self.human_mark for _, _, p in self.board.move_history)
@@ -473,6 +479,17 @@ class GomokuSpikeApp(App):
         self.panel.height = (dp(156) + (dp(48) if can_new else 0)
                              + (dp(44) if (can_undo or can_redo) else 0))
 
+    def swap_sides(self, *_):
+        # Смена стороны — только до первого хода и вне думанья ИИ.
+        if self.board.move_history or self.thinking:
+            return
+        self.human_is_x = not self.human_is_x
+        self.ghost = None
+        self.sync()
+        self.view_widget.redraw()
+        if not self.human_is_x:
+            self.start_ai()
+
     def toggle_hints(self, *_):
         self.hints_on = not self.hints_on
         self.sync()
@@ -484,7 +501,9 @@ class GomokuSpikeApp(App):
                 'Первым всегда ходит X.\n\n'
                 'Касание клетки ставит полупрозрачную метку; повторное касание '
                 'той же клетки подтверждает ход. Поле двигается одним пальцем, '
-                'масштаб меняется щипком двух пальцев.')
+                'масштаб меняется щипком двух пальцев.\n\n'
+                'До первого хода сторону можно сменить касанием карточки игрока; '
+                'если вы играете ноликами, партию открывает компьютер.')
         head = Label(text='Правила игры', font_size=dp(17), bold=True, color=TEXT,
                      size_hint_y=None, height=dp(28), halign='left', valign='middle')
         head.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
@@ -501,7 +520,7 @@ class GomokuSpikeApp(App):
         card.add_widget(ok)
         # Светлая карточка: background='' убирает тёмную текстуру темы Kivy,
         # background_color тогда рисует чистый светлый фон (умножать нечего).
-        view = ModalView(size_hint=(0.92, None), height=dp(340),
+        view = ModalView(size_hint=(0.92, None), height=dp(380),
                          background='', background_color=PANEL,
                          overlay_color=(0.05, 0.07, 0.1, 0.55))
         ok.bind(on_release=view.dismiss)
@@ -537,9 +556,11 @@ class GomokuSpikeApp(App):
         self.ghost = None
         self.redo_stack = []
         self.view_widget.show_banner('')
-        self.set_status('Ваш ход: коснитесь клетки (X)')
+        self.set_status(f'Ваш ход: коснитесь клетки ({gomoku.player_name(self.human_mark)})')
         self.sync()
         self.view_widget.redraw()
+        if not self.human_is_x:
+            self.start_ai()
 
     def follow(self, gx, gy):
         w = self.view_widget
