@@ -54,6 +54,12 @@ def mix(c1, c2, t):
     t = 0.0 if t < 0 else (1.0 if t > 1 else t)
     return tuple(c1[k] + (c2[k] - c1[k]) * t for k in range(3))
 
+def plural(n, one, few, many):
+    n10, n100 = n % 10, n % 100
+    if n10 == 1 and n100 != 11: return one
+    if 2 <= n10 <= 4 and not 12 <= n100 <= 14: return few
+    return many
+
 class BoardView(Widget):
     """Поле: сетка, камни, жесты (тап-подтверждение, панорама, pinch-zoom)."""
 
@@ -63,6 +69,14 @@ class BoardView(Widget):
         self._touches = {}
         self._pinch = None
         self.bind(pos=self.redraw, size=self.redraw)
+        # Баннер победы: canvas='after' переживает canvas.clear() при перерисовке.
+        self._banner = Label(text='', bold=True, font_size=dp(24),
+                             color=(0.878, 0.106, 0.106, 1),
+                             outline_color=(1, 1, 1, 1), outline_width=dp(2),
+                             halign='center', valign='middle',
+                             size_hint=(None, None), opacity=0)
+        self.add_widget(self._banner, canvas='after')
+        self.bind(pos=self._place_banner, size=self._place_banner)
 
     def cell(self):
         return min(self.width, self.height) / SIDE * self.app.zoom
@@ -126,6 +140,18 @@ class BoardView(Widget):
                 if r < t1:
                     t1 = r
         return (ax + t0 * dx, ay + t0 * dy, ax + t1 * dx, ay + t1 * dy)
+
+    def show_banner(self, text):
+        self._banner.text = text
+        self._banner.opacity = 1 if text else 0
+        self._place_banner()
+
+    def _place_banner(self, *_):
+        b = self._banner
+        b.font_size = max(dp(18), min(dp(34), self.width / 18))
+        b.size = (self.width, dp(56))
+        b.pos = (self.x, self.top - dp(64))
+        b.text_size = b.size
 
     def _mark(self, cx, cy, mark, color, glow=False):
         cell = self.cell()
@@ -424,6 +450,7 @@ class GomokuSpikeApp(App):
         self.win = []
         self.winner = 0
         self.ghost = None
+        self.view_widget.show_banner('')
         self.set_status('Ваш ход: коснитесь клетки (X)')
         self.sync()
         self.view_widget.redraw()
@@ -515,7 +542,10 @@ class GomokuSpikeApp(App):
         self.win = line
         self.sync()
         n = self.board.count_stones(player)
-        self.set_status(f'Победа {gomoku.player_name(player)} за {n} ходов!')
+        word = plural(n, 'ход', 'хода', 'ходов')
+        text = f'Победа {gomoku.player_name(player)} за {n} {word}!'
+        self.set_status(text)
+        self.view_widget.show_banner(text)
         self.view_widget.redraw()
 
 
