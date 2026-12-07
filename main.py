@@ -337,6 +337,10 @@ class GomokuSpikeApp(App):
         self.ghost = None
         self.hints_on = False
         self.redo_stack = []
+        self.gen = 0
+        self._ai_busy = False
+        self._ai_pending = False
+        self._ai_cancel = None
         Window.clearcolor = BG
         root = BoxLayout(orientation='vertical')
         panel = BoxLayout(orientation='vertical', size_hint_y=None,
@@ -435,9 +439,9 @@ class GomokuSpikeApp(App):
         self.chip_o.background_color = ACCENT_S if (self.winner == 0 and self.thinking) else PANEL
         self.hints_btn.background_color = ACCENT if self.hints_on else PANEL_HI
         self.hints_btn.color = (1, 1, 1, 1) if self.hints_on else MUTED
-        can_undo = not self.thinking and bool(self.board.move_history)
-        can_redo = not self.thinking and bool(self.redo_stack)
-        can_new = not self.thinking
+        can_undo = bool(self.board.move_history)
+        can_redo = bool(self.redo_stack)
+        can_new = True
         can_hints = not self.winner
         # Неактивная кнопка не показывается вовсе: opacity + disabled + нулевой размер.
         for btn, on in ((self.undo_btn, can_undo), (self.redo_btn, can_redo)):
@@ -510,10 +514,10 @@ class GomokuSpikeApp(App):
         self.stats.text = stats
 
     def new_game(self, *_):
-        # Во время думанья ИИ ввод заблокирован — устаревших ходов быть не может
-        # (аналог B-20 для спайка: один поиск за раз, доска не меняется).
-        if self.thinking:
-            return
+        # Отмена расчёта + новое поколение: результат старого поиска отбрасывается.
+        self._cancel_ai()
+        self.gen += 1
+        self.thinking = False
         self.board = gomoku.Board()
         self.view = [0.5, 0.5]
         self.zoom = 1.0
@@ -534,10 +538,12 @@ class GomokuSpikeApp(App):
             self.view = [gx + 0.5, gy + 0.5]
 
     def undo(self, *_):
-        # Кнопки заблокированы на время думанья ИИ — доска не меняется,
-        # устаревшего результата поиска быть не может (gen/B-20 не нужен).
-        if self.thinking or not self.board.move_history:
+        # Отмена расчёта + новое поколение: устаревший результат отбрасывается.
+        if not self.board.move_history:
             return
+        self._cancel_ai()
+        self.gen += 1
+        self.thinking = False
         if self.board.move_history[-1][2] == gomoku.PLAYER_O:
             self.redo_stack.append(self.board.undo_move())
         if self.board.move_history and self.board.move_history[-1][2] == gomoku.PLAYER_X:
@@ -551,8 +557,11 @@ class GomokuSpikeApp(App):
         self.view_widget.redraw()
 
     def redo(self, *_):
-        if self.thinking or not self.redo_stack:
+        if not self.redo_stack:
             return
+        self._cancel_ai()
+        self.gen += 1
+        self.thinking = False
         x, y, p = self.redo_stack.pop()
         self.board.make_move(x, y, p)
         if p == gomoku.PLAYER_X and self.redo_stack and self.redo_stack[-1][2] == gomoku.PLAYER_O:
@@ -593,22 +602,43 @@ class GomokuSpikeApp(App):
 
     def start_ai(self):
         self.thinking = True
+        if self._ai_busy:
+            # Старый расчёт отменён; новый стартует после его выхода —
+            # инвариант «один поиск за раз» (глобалы движка и DEBUG_LOG не делятся).
+            self._ai_pending = True
+            self.sync()
+            return
+        self.gen += 1
+        gen = self.gen
+        cancel = threading.Event()
+        self._ai_cancel = cancel
+        self._ai_busy = True
         self.set_status('ИИ думает…')
         self.sync()
         self.view_widget.redraw()
         snapshot = self.board.copy()
-        threading.Thread(target=self.ai_worker, args=(snapshot,), daemon=True).start()
+        threading.Thread(target=self.ai_worker, args=(snapshot, gen, cancel),
+                         daemon=True).start()
 
-    def ai_worker(self, snapshot):
+    def _cancel_ai(self):
+        if self._ai_cancel is not None:
+            self._ai_cancel.set()
+
+    def on_pause(self):
+        # A6: при сворачивании расчёт прекращается — батарея не тратится зря.
+        self._cancel_ai()
+        return True
+
+    def ai_worker(self, snapshot, gen, cancel):
         t0 = time.perf_counter()
         try:
-            move = gomoku.get_best_move(snapshot, gomoku.PLAYER_O)
+            move = gomoku.get_best_move(snapshot, gomoku.PLAYER_O, cancel=cancel)
             stats = self.measure(t0)
         except Exception as exc:
             msg = f'{type(exc).__name__}: {exc}'
-            Clock.schedule_once(lambda dt: self.ai_failed(msg), 0)
+            Clock.schedule_once(lambda dt: self.ai_failed(gen, msg), 0)
             return
-        Clock.schedule_once(lambda dt: self.ai_done(move, stats), 0)
+        Clock.schedule_once(lambda dt: self.ai_done(gen, move, stats), 0)
 
     def measure(self, t0):
         """Спайк-замер: общее время хода и узлов/с из лога позиционного поиска."""
@@ -626,13 +656,26 @@ class GomokuSpikeApp(App):
             return f'{total:.1f} с · {nodes / secs:.0f} узл/с · гл. {depth}'
         return f'{total:.1f} с'
 
-    def ai_failed(self, msg):
+    def ai_failed(self, gen, msg):
+        self._ai_busy = False
+        self._ai_cancel = None
+        self._ai_pending = False
+        if gen != self.gen:
+            return
         self.thinking = False
         self.sync()
         self.set_status('Ошибка ИИ: ', msg)
         self.view_widget.redraw()
 
-    def ai_done(self, move, stats):
+    def ai_done(self, gen, move, stats):
+        self._ai_busy = False
+        self._ai_cancel = None
+        pending = self._ai_pending
+        self._ai_pending = False
+        if gen != self.gen:
+            if pending:
+                self.start_ai()
+            return
         self.thinking = False
         self.sync()
         gx, gy = move
