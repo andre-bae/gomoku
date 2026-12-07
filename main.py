@@ -270,7 +270,9 @@ class BoardView(Widget):
                     Line(points=list(seg), width=max(dp(1), cell * 0.028), cap='round')
             if app.ghost is not None:
                 cx, cy = self.cell_center(*app.ghost)
-                self._mark(cx, cy, gomoku.PLAYER_X, mix(X_COLOR, BOARD_A, 0.6))
+                mark = app.human_mark
+                base = X_COLOR if mark == gomoku.PLAYER_X else O_COLOR
+                self._mark(cx, cy, mark, mix(base, BOARD_A, 0.6))
             StencilUnUse()
             Rectangle(pos=self.pos, size=self.size)
             StencilPop()
@@ -337,6 +339,7 @@ class GomokuSpikeApp(App):
         self.ghost = None
         self.hints_on = False
         self.redo_stack = []
+        self.human_is_x = True
         self.gen = 0
         self._ai_busy = False
         self._ai_pending = False
@@ -430,6 +433,14 @@ class GomokuSpikeApp(App):
     def _panel_resize(self, inst, val):
         self._panel_bg.size = val
 
+    @property
+    def human_mark(self):
+        return gomoku.PLAYER_X if self.human_is_x else gomoku.PLAYER_O
+
+    @property
+    def ai_mark(self):
+        return gomoku.PLAYER_O if self.human_is_x else gomoku.PLAYER_X
+
     def x_count(self):
         return sum(1 for _, _, p in self.board.move_history if p == gomoku.PLAYER_X)
 
@@ -439,7 +450,7 @@ class GomokuSpikeApp(App):
         self.chip_o.background_color = ACCENT_S if (self.winner == 0 and self.thinking) else PANEL
         self.hints_btn.background_color = ACCENT if self.hints_on else PANEL_HI
         self.hints_btn.color = (1, 1, 1, 1) if self.hints_on else MUTED
-        can_undo = bool(self.board.move_history)
+        can_undo = any(p == self.human_mark for _, _, p in self.board.move_history)
         can_redo = bool(self.redo_stack)
         can_new = True
         can_hints = not self.winner
@@ -539,20 +550,21 @@ class GomokuSpikeApp(App):
 
     def undo(self, *_):
         # Отмена расчёта + новое поколение: устаревший результат отбрасывается.
-        if not self.board.move_history:
+        # Отменять нечего, пока человек не сделал ни одного хода.
+        if not any(p == self.human_mark for _, _, p in self.board.move_history):
             return
         self._cancel_ai()
         self.gen += 1
         self.thinking = False
-        if self.board.move_history[-1][2] == gomoku.PLAYER_O:
+        if self.board.move_history[-1][2] == self.ai_mark:
             self.redo_stack.append(self.board.undo_move())
-        if self.board.move_history and self.board.move_history[-1][2] == gomoku.PLAYER_X:
+        if self.board.move_history and self.board.move_history[-1][2] == self.human_mark:
             self.redo_stack.append(self.board.undo_move())
         self.winner = 0
         self.win = []
         self.ghost = None
         self.view_widget.show_banner('')
-        self.set_status('Ваш ход: коснитесь клетки (X)')
+        self.set_status(f'Ваш ход: коснитесь клетки ({gomoku.player_name(self.human_mark)})')
         self.sync()
         self.view_widget.redraw()
 
@@ -564,7 +576,7 @@ class GomokuSpikeApp(App):
         self.thinking = False
         x, y, p = self.redo_stack.pop()
         self.board.make_move(x, y, p)
-        if p == gomoku.PLAYER_X and self.redo_stack and self.redo_stack[-1][2] == gomoku.PLAYER_O:
+        if p == self.human_mark and self.redo_stack and self.redo_stack[-1][2] == self.ai_mark:
             x, y, p = self.redo_stack.pop()
             self.board.make_move(x, y, p)
         self.ghost = None
@@ -572,10 +584,11 @@ class GomokuSpikeApp(App):
         if line:
             self.finish(p, line)
             return
-        if p == gomoku.PLAYER_X:
+        if p == self.human_mark:
             self.start_ai()
             return
-        self.set_status(f'Ход {len(self.board.move_history)}. Ваш ход (X)')
+        self.set_status(f'Ход {len(self.board.move_history)}. '
+                        f'Ваш ход ({gomoku.player_name(self.human_mark)})')
         self.sync()
         self.view_widget.redraw()
 
@@ -592,11 +605,12 @@ class GomokuSpikeApp(App):
 
     def place_human(self, gx, gy):
         self.redo_stack = []
-        self.board.make_move(gx, gy, gomoku.PLAYER_X)
+        p = self.human_mark
+        self.board.make_move(gx, gy, p)
         self.follow(gx, gy)
-        line = gomoku.win_line(self.board, gx, gy, gomoku.PLAYER_X)
+        line = gomoku.win_line(self.board, gx, gy, p)
         if line:
-            self.finish(gomoku.PLAYER_X, line)
+            self.finish(p, line)
             return
         self.start_ai()
 
@@ -617,7 +631,7 @@ class GomokuSpikeApp(App):
         self.sync()
         self.view_widget.redraw()
         snapshot = self.board.copy()
-        threading.Thread(target=self.ai_worker, args=(snapshot, gen, cancel),
+        threading.Thread(target=self.ai_worker, args=(snapshot, gen, cancel, self.ai_mark),
                          daemon=True).start()
 
     def _cancel_ai(self):
@@ -629,10 +643,10 @@ class GomokuSpikeApp(App):
         self._cancel_ai()
         return True
 
-    def ai_worker(self, snapshot, gen, cancel):
+    def ai_worker(self, snapshot, gen, cancel, ai):
         t0 = time.perf_counter()
         try:
-            move = gomoku.get_best_move(snapshot, gomoku.PLAYER_O, cancel=cancel)
+            move = gomoku.get_best_move(snapshot, ai, cancel=cancel)
             stats = self.measure(t0)
         except Exception as exc:
             msg = f'{type(exc).__name__}: {exc}'
@@ -679,17 +693,19 @@ class GomokuSpikeApp(App):
         self.thinking = False
         self.sync()
         gx, gy = move
-        if not self.board.make_move(gx, gy, gomoku.PLAYER_O):
+        ai = self.ai_mark
+        if not self.board.make_move(gx, gy, ai):
             self.set_status('ИИ вернул занятую клетку! ', stats)
             self.view_widget.redraw()
             return
         self.follow(gx, gy)
-        line = gomoku.win_line(self.board, gx, gy, gomoku.PLAYER_O)
+        line = gomoku.win_line(self.board, gx, gy, ai)
         if line:
-            self.finish(gomoku.PLAYER_O, line)
+            self.finish(ai, line)
             return
         n = len(self.board.move_history)
-        self.set_status(f'Ход {n}. Ваш ход (X)', f'ИИ: {stats}')
+        self.set_status(f'Ход {n}. Ваш ход ({gomoku.player_name(self.human_mark)})',
+                        f'ИИ: {stats}')
         self.view_widget.redraw()
 
     def finish(self, player, line):
