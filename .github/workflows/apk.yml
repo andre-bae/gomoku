@@ -8,6 +8,7 @@ on:
       - 'main.py'
       - 'gomoku.py'
       - 'gomoku_analysis.py'
+      - 'make_icon.py'
       - 'buildozer.spec'
       - '.github/workflows/apk.yml'
 
