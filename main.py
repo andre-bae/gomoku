@@ -23,6 +23,7 @@ from kivy.uix.modalview import ModalView
 from kivy.uix.widget import Widget
 
 import gomoku
+from gomoku_analysis import analyze_threats, FOUR, LIVE_FOUR, LIVE_THREE
 
 SIDE = 15          # клеток по стороне при масштабе 1.0
 MIN_ZOOM = 0.55    # пределы масштаба — как в настольной версии
@@ -49,6 +50,7 @@ X_COLOR = (0.145, 0.388, 0.922)
 O_COLOR = (0.180, 0.545, 0.341)
 LAST_C = (0.827, 0.184, 0.184)
 WIN_C = (0.059, 0.604, 0.408)
+HINT_C = (0.957, 0.890, 0.588)
 
 def mix(c1, c2, t):
     t = 0.0 if t < 0 else (1.0 if t > 1 else t)
@@ -229,6 +231,22 @@ class BoardView(Widget):
                     w = dp(0.6)
                 py = self.sy(gy)
                 Line(points=[self.x, py, self.right, py], width=w)
+            # Подсказки: камни четвёрок и открытых троек обеих сторон.
+            if app.hints_on and not app.winner:
+                seen = set()
+                for side in (gomoku.PLAYER_X, gomoku.PLAYER_O):
+                    for t in analyze_threats(app.board, side):
+                        if t.kind not in (FOUR, LIVE_FOUR, LIVE_THREE):
+                            continue
+                        for (gx, gy) in t.stones:
+                            if (gx, gy) in seen:
+                                continue
+                            seen.add((gx, gy))
+                            px, py = self.sx(gx), self.sy(gy)
+                            if px > self.right or px + cell < self.x or py > self.top or py + cell < self.y:
+                                continue
+                            Color(*HINT_C, 1)
+                            Rectangle(pos=(px + 2, py + 2), size=(cell - 4, cell - 4))
             # Знаки: крестики X и кольца O; последний ход — красный с ореолом.
             pad = cell
             last = app.board.move_history[-1][:2] if app.board.move_history else None
@@ -317,6 +335,7 @@ class GomokuSpikeApp(App):
         self.win = []
         self.winner = 0
         self.ghost = None
+        self.hints_on = False
         Window.clearcolor = BG
         root = BoxLayout(orientation='vertical')
         panel = BoxLayout(orientation='vertical', size_hint_y=None,
@@ -330,11 +349,16 @@ class GomokuSpikeApp(App):
         self.moves_label = Label(text='Ходов: 0', halign='left', valign='middle',
                                  font_size=dp(13), bold=True, color=ACCENT)
         self.moves_label.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
+        self.hints_btn = Button(text='Подсказки', size_hint_x=None, width=dp(110),
+                                background_normal='', background_down='',
+                                background_color=PANEL_HI, color=MUTED, font_size=dp(13))
+        self.hints_btn.bind(on_release=self.toggle_hints)
         help_btn = Button(text='?', size_hint_x=None, width=dp(34),
                           background_normal='', background_down='',
                           background_color=PANEL_HI, color=MUTED, font_size=dp(14))
         help_btn.bind(on_release=self.open_help)
         top.add_widget(self.moves_label)
+        top.add_widget(self.hints_btn)
         top.add_widget(help_btn)
 
         chips = BoxLayout(orientation='horizontal', size_hint_y=None,
@@ -392,6 +416,13 @@ class GomokuSpikeApp(App):
         self.moves_label.text = 'Ходов: %d' % self.x_count()
         self.chip_x.background_color = ACCENT_S if (self.winner == 0 and not self.thinking) else PANEL
         self.chip_o.background_color = ACCENT_S if (self.winner == 0 and self.thinking) else PANEL
+        self.hints_btn.background_color = ACCENT if self.hints_on else PANEL_HI
+        self.hints_btn.color = (1, 1, 1, 1) if self.hints_on else MUTED
+
+    def toggle_hints(self, *_):
+        self.hints_on = not self.hints_on
+        self.sync()
+        self.view_widget.redraw()
 
     def open_help(self, *_):
         text = ('Бесконечное поле. Соберите пять своих знаков подряд по горизонтали, '
