@@ -1,5 +1,5 @@
 [app]
-title = Gomoku Spike
+title = Крестики-нолики (Gomoku)
 package.name = gomoku
 package.domain = org.andrebae
 source.dir = .

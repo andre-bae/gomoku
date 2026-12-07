@@ -263,7 +263,12 @@ class BoardView(Widget):
             if app.win:
                 a = self.cell_center(*app.win[0])
                 b = self.cell_center(*app.win[-1])
-                seg = self._clip_line(a[0], a[1], b[0], b[1])
+                t = (time.perf_counter() - app.win_start) / 0.43
+                t = 0.0 if t < 0 else (1.0 if t > 1 else t)
+                e = 1 - (1 - t) ** 3
+                bx = a[0] + (b[0] - a[0]) * e
+                by = a[1] + (b[1] - a[1]) * e
+                seg = self._clip_line(a[0], a[1], bx, by)
                 if seg:
                     Color(*mix(WIN_C, BOARD_A, 0.80), 1)
                     Line(points=list(seg), width=max(dp(5), cell * 0.17), cap='round')
@@ -328,7 +333,7 @@ class BoardView(Widget):
 
 
 class GomokuSpikeApp(App):
-    title = 'Gomoku spike'
+    title = 'Крестики-нолики (Gomoku)'
 
     def build(self):
         self.board = gomoku.Board()
@@ -347,6 +352,9 @@ class GomokuSpikeApp(App):
         self._ai_busy = False
         self._ai_pending = False
         self._ai_cancel = None
+        self.win_start = 0.0
+        self.win_text = ''
+        self._inset_tries = 0
         Window.clearcolor = BG
         root = BoxLayout(orientation='vertical')
         panel = BoxLayout(orientation='vertical', size_hint_y=None,
@@ -569,11 +577,15 @@ class GomokuSpikeApp(App):
         view.open()
 
     def _apply_insets(self, *_):
+        # Insets могут появиться не сразу — повторяем несколько раз.
+        self._inset_tries += 1
         try:
             from jnius import autoclass
             act = autoclass('org.kivy.android.PythonActivity').mActivity
             ins = act.getWindow().getDecorView().getRootWindowInsets()
             if ins is None:
+                if self._inset_tries < 10:
+                    Clock.schedule_once(self._apply_insets, 0.2)
                 return
             bars = ins.getInsets(autoclass('android.view.WindowInsets$Type').systemBars())
             self.root.padding = [0, bars.top, 0, bars.bottom]
@@ -596,6 +608,8 @@ class GomokuSpikeApp(App):
         self.winner = 0
         self.ghost = None
         self.redo_stack = []
+        self.win_start = 0.0
+        self.win_text = ''
         self.view_widget.show_banner('')
         if self.mode == 'pvp':
             self.set_status(f'Ход 1: ходит {self.name_of(gomoku.PLAYER_X)}')
@@ -796,10 +810,21 @@ class GomokuSpikeApp(App):
         self.sync()
         n = self.board.count_stones(player)
         word = plural(n, 'ход', 'хода', 'ходов')
-        text = f'Победа {gomoku.player_name(player)} за {n} {word}!'
-        self.set_status(text)
-        self.view_widget.show_banner(text)
+        self.win_text = f'Победа {gomoku.player_name(player)} за {n} {word}!'
+        self.set_status(self.win_text)
+        self.win_start = time.perf_counter()
+        self.view_widget.show_banner('')
         self.view_widget.redraw()
+        Clock.schedule_interval(self._win_tick, 1 / 30.0)
+
+    def _win_tick(self, dt):
+        if not self.win:
+            return False
+        self.view_widget.redraw()
+        if (time.perf_counter() - self.win_start) / 0.43 >= 1.0:
+            self.view_widget.show_banner(self.win_text)
+            return False
+        return True
 
 
 if __name__ == '__main__':
