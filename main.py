@@ -410,6 +410,9 @@ class GomokuSpikeApp(App):
         panel.add_widget(new_btn)
         panel.add_widget(pair)
         panel.add_widget(texts)
+        self.panel = panel
+        self.new_btn = new_btn
+        self.pair = pair
         root.add_widget(panel)
         self.view_widget = BoardView(self)
         root.add_widget(self.view_widget)
@@ -432,8 +435,28 @@ class GomokuSpikeApp(App):
         self.chip_o.background_color = ACCENT_S if (self.winner == 0 and self.thinking) else PANEL
         self.hints_btn.background_color = ACCENT if self.hints_on else PANEL_HI
         self.hints_btn.color = (1, 1, 1, 1) if self.hints_on else MUTED
-        self.undo_btn.disabled = self.thinking or not self.board.move_history
-        self.redo_btn.disabled = self.thinking or not self.redo_stack
+        can_undo = not self.thinking and bool(self.board.move_history)
+        can_redo = not self.thinking and bool(self.redo_stack)
+        can_new = not self.thinking
+        can_hints = not self.winner
+        # Неактивная кнопка не показывается вовсе: opacity + disabled + нулевой размер.
+        for btn, on in ((self.undo_btn, can_undo), (self.redo_btn, can_redo)):
+            btn.opacity = 1 if on else 0
+            btn.disabled = not on
+            btn.size_hint_x = 1 if on else None
+            if not on:
+                btn.width = 0
+        self.hints_btn.opacity = 1 if can_hints else 0
+        self.hints_btn.disabled = not can_hints
+        self.hints_btn.width = dp(110) if can_hints else 0
+        self.new_btn.opacity = 1 if can_new else 0
+        self.new_btn.disabled = not can_new
+        self.new_btn.height = dp(48) if can_new else 0
+        self.pair.height = dp(44) if (can_undo or can_redo) else 0
+        # Панель по высоте видимых рядов: паддинг 20 + top 26 + chips 44
+        # + texts 34 + промежутки 32 = 156, плюс видимые «Новая игра» и ряд отмены.
+        self.panel.height = (dp(156) + (dp(48) if can_new else 0)
+                             + (dp(44) if (can_undo or can_redo) else 0))
 
     def toggle_hints(self, *_):
         self.hints_on = not self.hints_on
