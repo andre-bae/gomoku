@@ -3,15 +3,17 @@
 Минимальное приложение: окно 15x15 в бесконечное поле, ход человека X
 касанием клетки, один ответный ход ИИ O фоновым потоком. Цель спайка:
 APK собирается в GitHub Actions и движок работает на телефоне.
-Уровни, подсказки, отмена, зум — следующие шаги, здесь их нет.
+Панорама пальцем и pinch-zoom — шаг 82. Уровни, подсказки, отмена — впереди.
 """
+import math
 import re
 import threading
 import time
 
 from kivy.app import App
 from kivy.clock import Clock
-from kivy.graphics import Color, Ellipse, Line, Rectangle
+from kivy.graphics import (Color, Ellipse, Line, Rectangle,
+                           StencilPush, StencilUse, StencilUnUse, StencilPop)
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
@@ -20,65 +22,127 @@ from kivy.uix.widget import Widget
 
 import gomoku
 
-SIDE = 15          # клеток по стороне видимого окна
-HALF = SIDE // 2   # окно показывает координаты центра +/- 7
-
+SIDE = 15          # клеток по стороне при масштабе 1.0
+MIN_ZOOM = 0.55    # пределы масштаба — как в настольной версии
+MAX_ZOOM = 2.35
 
 class BoardView(Widget):
-    """Поле: сетка, камни, касания. Перерисовка целиком (камней мало)."""
+    """Поле: сетка, камни, жесты (тап-подтверждение, панорама, pinch-zoom)."""
 
     def __init__(self, app, **kw):
         super().__init__(**kw)
         self.app = app
+        self._touches = {}
+        self._pinch = None
         self.bind(pos=self.redraw, size=self.redraw)
 
-    def geom(self):
-        s = min(self.width, self.height)
-        cell = s / SIDE
-        ox = self.x + (self.width - s) / 2.0
-        oy = self.y + (self.height - s) / 2.0
-        return ox, oy, cell
+    def cell(self):
+        return min(self.width, self.height) / SIDE * self.app.zoom
 
-    def visible(self, gx, gy):
-        vx, vy = self.app.view
-        return abs(gx - vx) <= HALF and abs(gy - vy) <= HALF
+    def sx(self, gx):
+        return self.center_x + (gx - self.app.view[0]) * self.cell()
+
+    def sy(self, gy):
+        return self.center_y + (gy - self.app.view[1]) * self.cell()
 
     def cell_center(self, gx, gy):
-        ox, oy, cell = self.geom()
-        vx, vy = self.app.view
-        return (ox + (gx - vx + HALF + 0.5) * cell,
-                oy + (gy - vy + HALF + 0.5) * cell)
+        return self.sx(gx), self.sy(gy)
 
     def touch_to_cell(self, tx, ty):
-        ox, oy, cell = self.geom()
-        i = int((tx - ox) // cell)
-        j = int((ty - oy) // cell)
-        if not (0 <= i < SIDE and 0 <= j < SIDE):
-            return None
-        vx, vy = self.app.view
-        return vx + i - HALF, vy + j - HALF
+        cell = self.cell()
+        gx = self.app.view[0] + (tx - self.center_x) / cell
+        gy = self.app.view[1] + (ty - self.center_y) / cell
+        return int(math.floor(gx + 0.5)), int(math.floor(gy + 0.5))
+
+    def pan(self, dx, dy):
+        cell = self.cell()
+        self.app.view[0] -= dx / cell
+        self.app.view[1] -= dy / cell
+
+    def zoom_at(self, factor, px, py):
+        app = self.app
+        z = max(MIN_ZOOM, min(MAX_ZOOM, app.zoom * factor))
+        if abs(z - app.zoom) < 1e-9:
+            return
+        old = self.cell()
+        app.zoom = z
+        new = self.cell()
+        app.view[0] += (px - self.center_x) * (1.0 / old - 1.0 / new)
+        app.view[1] += (py - self.center_y) * (1.0 / old - 1.0 / new)
+
+    def _pinch_state(self):
+        a, b = list(self._touches.values())[:2]
+        return ((a.x + b.x) / 2.0, (a.y + b.y) / 2.0,
+                math.hypot(a.x - b.x, a.y - b.y))
+
+    def _clip_line(self, ax, ay, bx, by):
+        """Отсечение отрезка по границам виджета (Liang–Barsky)."""
+        dx, dy = bx - ax, by - ay
+        t0, t1 = 0.0, 1.0
+        for p, q in ((-dx, ax - self.x), (dx, self.right - ax),
+                     (-dy, ay - self.y), (dy, self.top - ay)):
+            if p == 0:
+                if q < 0:
+                    return None
+                continue
+            r = q / p
+            if p < 0:
+                if r > t1:
+                    return None
+                if r > t0:
+                    t0 = r
+            else:
+                if r < t0:
+                    return None
+                if r < t1:
+                    t1 = r
+        return (ax + t0 * dx, ay + t0 * dy, ax + t1 * dx, ay + t1 * dy)
 
     def redraw(self, *_):
         self.canvas.clear()
         app = self.app
-        ox, oy, cell = self.geom()
-        s = cell * SIDE
+        cell = self.cell()
         with self.canvas:
+            StencilPush()
+            Rectangle(pos=self.pos, size=self.size)
+            StencilUse()
             Color(0.85, 0.73, 0.55, 1)
-            Rectangle(pos=(ox, oy), size=(s, s))
-            Color(0.35, 0.25, 0.15, 1)
-            lo = ox + 0.5 * cell
-            hi = ox + (SIDE - 0.5) * cell
-            for k in range(SIDE):
-                cx = ox + (k + 0.5) * cell
-                cy = oy + (k + 0.5) * cell
-                Line(points=[cx, oy + 0.5 * cell, cx, oy + (SIDE - 0.5) * cell], width=dp(0.8))
-                Line(points=[lo, cy, hi, cy], width=dp(0.8))
-            r = cell * 0.42
-            for (gx, gy), p in app.board.grid.items():
-                if not self.visible(gx, gy):
+            Rectangle(pos=self.pos, size=self.size)
+            vx, vy = app.view
+            gx0 = int(math.floor(vx - self.width / (2 * cell))) - 1
+            gx1 = int(math.ceil(vx + self.width / (2 * cell))) + 1
+            gy0 = int(math.floor(vy - self.height / (2 * cell))) - 1
+            gy1 = int(math.ceil(vy + self.height / (2 * cell))) + 1
+            step = 1 if cell >= dp(15) else 5
+            for gx in range(gx0, gx1 + 1):
+                if step > 1 and gx % 5 and gx != 0:
                     continue
+                if gx == 0:
+                    Color(0.22, 0.15, 0.08, 1)
+                    w = dp(1.2)
+                else:
+                    Color(0.35, 0.25, 0.15, 1)
+                    w = dp(0.8)
+                px = self.sx(gx)
+                Line(points=[px, self.y, px, self.top], width=w)
+            for gy in range(gy0, gy1 + 1):
+                if step > 1 and gy % 5 and gy != 0:
+                    continue
+                if gy == 0:
+                    Color(0.22, 0.15, 0.08, 1)
+                    w = dp(1.2)
+                else:
+                    Color(0.35, 0.25, 0.15, 1)
+                    w = dp(0.8)
+                py = self.sy(gy)
+                Line(points=[self.x, py, self.right, py], width=w)
+            r = cell * 0.42
+            pad = cell
+            for (gx, gy), p in app.board.grid.items():
                 cx, cy = self.cell_center(gx, gy)
+                if not (self.x - pad < cx < self.right + pad and
+                        self.y - pad < cy < self.top + pad):
+                    continue
                 if p == gomoku.PLAYER_X:
                     Color(0.05, 0.05, 0.05, 1)
                 else:
@@ -89,31 +153,75 @@ class BoardView(Widget):
                     Line(circle=(cx, cy, r), width=dp(0.8))
             if app.board.move_history:
                 gx, gy, _ = app.board.move_history[-1]
-                if self.visible(gx, gy):
-                    cx, cy = self.cell_center(gx, gy)
-                    m = cell * 0.10
-                    Color(0.85, 0.1, 0.1, 1)
-                    Rectangle(pos=(cx - m, cy - m), size=(2 * m, 2 * m))
-            if app.ghost is not None and self.visible(*app.ghost):
+                cx, cy = self.cell_center(gx, gy)
+                m = cell * 0.10
+                Color(0.85, 0.1, 0.1, 1)
+                Rectangle(pos=(cx - m, cy - m), size=(2 * m, 2 * m))
+            if app.ghost is not None:
                 cx, cy = self.cell_center(*app.ghost)
-                r = cell * 0.42
                 Color(0.05, 0.05, 0.05, 0.45)
                 Line(circle=(cx, cy, r), width=dp(2))
             if app.win:
-                x1, y1 = app.win[0]
-                x2, y2 = app.win[-1]
-                if self.visible(x1, y1) and self.visible(x2, y2):
-                    a = self.cell_center(x1, y1)
-                    b = self.cell_center(x2, y2)
+                a = self.cell_center(*app.win[0])
+                b = self.cell_center(*app.win[-1])
+                seg = self._clip_line(a[0], a[1], b[0], b[1])
+                if seg:
                     Color(0.85, 0.1, 0.1, 1)
-                    Line(points=[a[0], a[1], b[0], b[1]], width=dp(2.5))
+                    Line(points=list(seg), width=dp(2.5))
+            StencilUnUse()
+            Rectangle(pos=self.pos, size=self.size)
+            StencilPop()
 
     def on_touch_down(self, touch):
         if not self.collide_point(*touch.pos):
             return False
-        cell = self.touch_to_cell(*touch.pos)
-        if cell is not None:
-            self.app.touch_cell(*cell)
+        touch.grab(self)
+        touch.ud['tap'] = True
+        touch.ud['sx'], touch.ud['sy'] = touch.pos
+        touch.ud['lx'], touch.ud['ly'] = touch.pos
+        self._touches[touch.uid] = touch
+        if len(self._touches) >= 2:
+            for t in self._touches.values():
+                t.ud['tap'] = False
+            self._pinch = self._pinch_state()
+        return True
+
+    def on_touch_move(self, touch):
+        if touch.grab_current is not self or touch.uid not in self._touches:
+            return False
+        dx = touch.x - touch.ud['lx']
+        dy = touch.y - touch.ud['ly']
+        touch.ud['lx'], touch.ud['ly'] = touch.x, touch.y
+        if abs(touch.x - touch.ud['sx']) + abs(touch.y - touch.ud['sy']) > dp(10):
+            touch.ud['tap'] = False
+        if len(self._touches) >= 2:
+            mx, my, dist = self._pinch_state()
+            pmx, pmy, pdist = self._pinch
+            self.pan(mx - pmx, my - pmy)
+            if pdist > 1 and dist > 1:
+                self.zoom_at(dist / pdist, mx, my)
+            self._pinch = (mx, my, dist)
+            self.redraw()
+        elif not touch.ud['tap']:
+            self.pan(dx, dy)
+            self.redraw()
+        return True
+
+    def on_touch_up(self, touch):
+        if touch.grab_current is not self:
+            return False
+        touch.ungrab(self)
+        t = self._touches.pop(touch.uid, None)
+        if t is None:
+            return False
+        if len(self._touches) == 1:
+            rest = next(iter(self._touches.values()))
+            rest.ud['lx'], rest.ud['ly'] = rest.x, rest.y
+            self._pinch = None
+        elif not self._touches:
+            self._pinch = None
+        if t.ud['tap']:
+            self.app.touch_cell(*self.touch_to_cell(touch.ud['sx'], touch.ud['sy']))
         return True
 
 
@@ -122,7 +230,8 @@ class GomokuSpikeApp(App):
 
     def build(self):
         self.board = gomoku.Board()
-        self.view = (0, 0)   # центр окна в логических координатах
+        self.view = [0.0, 0.0]   # центр вида в мировых координатах (плавающий)
+        self.zoom = 1.0
         self.thinking = False
         self.win = []
         self.winner = 0
@@ -172,7 +281,8 @@ class GomokuSpikeApp(App):
         if self.thinking:
             return
         self.board = gomoku.Board()
-        self.view = (0, 0)
+        self.view = [0.0, 0.0]
+        self.zoom = 1.0
         self.win = []
         self.winner = 0
         self.ghost = None
@@ -180,9 +290,11 @@ class GomokuSpikeApp(App):
         self.view_widget.redraw()
 
     def follow(self, gx, gy):
-        vx, vy = self.view
-        if abs(gx - vx) > HALF - 1 or abs(gy - vy) > HALF - 1:
-            self.view = (gx, gy)
+        w = self.view_widget
+        px, py = w.cell_center(gx, gy)
+        m = dp(24)
+        if not (w.x + m < px < w.right - m and w.y + m < py < w.top - m):
+            self.view = [float(gx), float(gy)]
 
     def touch_cell(self, gx, gy):
         if self.thinking or self.winner or not self.board.is_empty(gx, gy):
