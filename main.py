@@ -336,10 +336,11 @@ class GomokuSpikeApp(App):
         self.winner = 0
         self.ghost = None
         self.hints_on = False
+        self.redo_stack = []
         Window.clearcolor = BG
         root = BoxLayout(orientation='vertical')
         panel = BoxLayout(orientation='vertical', size_hint_y=None,
-                          height=dp(200), padding=dp(10), spacing=dp(8))
+                          height=dp(252), padding=dp(10), spacing=dp(8))
         with panel.canvas.before:
             Color(*PANEL)
             self._panel_bg = Rectangle(pos=panel.pos, size=panel.size)
@@ -392,9 +393,22 @@ class GomokuSpikeApp(App):
         texts.add_widget(self.status)
         texts.add_widget(self.stats)
 
+        pair = BoxLayout(orientation='horizontal', size_hint_y=None,
+                         height=dp(44), spacing=dp(8))
+        self.undo_btn = Button(text='Отменить', background_normal='',
+                               background_down='', background_color=PANEL_HI,
+                               color=TEXT, font_size=dp(14))
+        self.undo_btn.bind(on_release=self.undo)
+        self.redo_btn = Button(text='Повторить', background_normal='',
+                               background_down='', background_color=PANEL_HI,
+                               color=TEXT, font_size=dp(14))
+        self.redo_btn.bind(on_release=self.redo)
+        pair.add_widget(self.undo_btn)
+        pair.add_widget(self.redo_btn)
         panel.add_widget(top)
         panel.add_widget(chips)
         panel.add_widget(new_btn)
+        panel.add_widget(pair)
         panel.add_widget(texts)
         root.add_widget(panel)
         self.view_widget = BoardView(self)
@@ -418,6 +432,8 @@ class GomokuSpikeApp(App):
         self.chip_o.background_color = ACCENT_S if (self.winner == 0 and self.thinking) else PANEL
         self.hints_btn.background_color = ACCENT if self.hints_on else PANEL_HI
         self.hints_btn.color = (1, 1, 1, 1) if self.hints_on else MUTED
+        self.undo_btn.disabled = self.thinking or not self.board.move_history
+        self.redo_btn.disabled = self.thinking or not self.redo_stack
 
     def toggle_hints(self, *_):
         self.hints_on = not self.hints_on
@@ -481,6 +497,7 @@ class GomokuSpikeApp(App):
         self.win = []
         self.winner = 0
         self.ghost = None
+        self.redo_stack = []
         self.view_widget.show_banner('')
         self.set_status('Ваш ход: коснитесь клетки (X)')
         self.sync()
@@ -492,6 +509,43 @@ class GomokuSpikeApp(App):
         m = dp(24)
         if not (w.x + m < px < w.right - m and w.y + m < py < w.top - m):
             self.view = [gx + 0.5, gy + 0.5]
+
+    def undo(self, *_):
+        # Кнопки заблокированы на время думанья ИИ — доска не меняется,
+        # устаревшего результата поиска быть не может (gen/B-20 не нужен).
+        if self.thinking or not self.board.move_history:
+            return
+        if self.board.move_history[-1][2] == gomoku.PLAYER_O:
+            self.redo_stack.append(self.board.undo_move())
+        if self.board.move_history and self.board.move_history[-1][2] == gomoku.PLAYER_X:
+            self.redo_stack.append(self.board.undo_move())
+        self.winner = 0
+        self.win = []
+        self.ghost = None
+        self.view_widget.show_banner('')
+        self.set_status('Ваш ход: коснитесь клетки (X)')
+        self.sync()
+        self.view_widget.redraw()
+
+    def redo(self, *_):
+        if self.thinking or not self.redo_stack:
+            return
+        x, y, p = self.redo_stack.pop()
+        self.board.make_move(x, y, p)
+        if p == gomoku.PLAYER_X and self.redo_stack and self.redo_stack[-1][2] == gomoku.PLAYER_O:
+            x, y, p = self.redo_stack.pop()
+            self.board.make_move(x, y, p)
+        self.ghost = None
+        line = gomoku.win_line(self.board, x, y, p)
+        if line:
+            self.finish(p, line)
+            return
+        if p == gomoku.PLAYER_X:
+            self.start_ai()
+            return
+        self.set_status(f'Ход {len(self.board.move_history)}. Ваш ход (X)')
+        self.sync()
+        self.view_widget.redraw()
 
     def touch_cell(self, gx, gy):
         if self.thinking or self.winner or not self.board.is_empty(gx, gy):
@@ -505,12 +559,16 @@ class GomokuSpikeApp(App):
             self.view_widget.redraw()
 
     def place_human(self, gx, gy):
+        self.redo_stack = []
         self.board.make_move(gx, gy, gomoku.PLAYER_X)
         self.follow(gx, gy)
         line = gomoku.win_line(self.board, gx, gy, gomoku.PLAYER_X)
         if line:
             self.finish(gomoku.PLAYER_X, line)
             return
+        self.start_ai()
+
+    def start_ai(self):
         self.thinking = True
         self.set_status('ИИ думает…')
         self.sync()
