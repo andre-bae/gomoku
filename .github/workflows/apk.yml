@@ -42,6 +42,13 @@ jobs:
           path: .buildozer
           key: buildozer-project-v2-${{ hashFiles('buildozer.spec') }}
 
+      - name: Use fixed debug keystore
+        run: |
+          if [ -f android/debug.keystore ]; then
+            mkdir -p "$HOME/.android"
+            cp android/debug.keystore "$HOME/.android/debug.keystore"
+          fi
+
       - name: Generate icon
         run: python3 make_icon.py
 

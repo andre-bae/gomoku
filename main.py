@@ -274,7 +274,7 @@ class BoardView(Widget):
                 for gx in range(gx0, gx1 + 1):
                     if gx % lstep:
                         continue
-                    px = self.sx(gx)
+                    px = self.sx(gx + 0.5)
                     if px < self.x or px > self.right:
                         continue
                     tex = _coord_tex(str(gx), lsize, lcol)
@@ -287,7 +287,7 @@ class BoardView(Widget):
                 for gy in range(gy0, gy1 + 1):
                     if gy % lstep:
                         continue
-                    py = self.sy(gy)
+                    py = self.sy(gy + 0.5)
                     if py < self.y or py > self.top:
                         continue
                     tex = _coord_tex(str(gy), lsize, lcol)
