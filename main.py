@@ -15,7 +15,7 @@ from kivy.app import App
 from kivy.clock import Clock
 from kivy.core.text import Label as CoreLabel
 from kivy.core.window import Window
-from kivy.graphics import (Color, Line, Rectangle, RoundedRectangle,
+from kivy.graphics import (Color, Line, Rectangle,
                            StencilPush, StencilUse, StencilUnUse, StencilPop)
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
@@ -79,88 +79,6 @@ def plural(n, one, few, many):
     if n10 == 1 and n100 != 11: return one
     if 2 <= n10 <= 4 and not 12 <= n100 <= 14: return few
     return many
-
-# Палитра панели/кнопок под референс-скриншот (шаг 100)
-CARD = (0.979, 0.984, 0.992, 1)
-CAPTION = (0.55, 0.60, 0.68, 1)
-BTN_FILL = (0.925, 0.941, 0.965, 1)
-BTN_PRESS = (0.855, 0.885, 0.925, 1)
-BTN_EDGE = (0.78, 0.82, 0.88, 1)
-BTN_SHADOW = (0.80, 0.70, 0.55, 1)
-BTN_TEXT = (0.16, 0.19, 0.26, 1)
-BTN_DIS_FILL = (0.91, 0.86, 0.78, 1)
-BTN_DIS_EDGE = (0.85, 0.78, 0.66, 1)
-BTN_DIS_TEXT = (0.72, 0.66, 0.58, 1)
-CHIP_OFF_FILL = (1, 1, 1, 1)
-CHIP_OFF_EDGE = (0.85, 0.87, 0.90, 1)
-CHIP_ON_FILL = (0.988, 0.965, 0.925, 1)
-CHIP_ON_EDGE = (0.35, 0.38, 0.45, 1)
-
-
-class StyledButton(Button):
-    """Кнопка с фаской и состоянием нажата/не нажата; pill=True — овальный чип."""
-    pill = False
-    active = False
-
-    def __init__(self, **kw):
-        super().__init__(**kw)
-        self.background_normal = ''
-        self.background_down = ''
-        self.background_disabled_normal = ''
-        self.background_color = (1, 1, 1, 1)
-        self.bind(pos=self._draw, size=self._draw, state=self._draw,
-                  disabled=self._draw)
-        self._draw()
-
-    def _draw(self, *_):
-        self.canvas.before.clear()
-        x, y, w, h = self.x, self.y, self.width, self.height
-        r = h / 2 if self.pill else min(dp(10), h / 2)
-        rad = [(r, r)] * 4
-        if self.disabled:
-            fill, edge, txt = BTN_DIS_FILL, BTN_DIS_EDGE, BTN_DIS_TEXT
-        elif self.pill:
-            fill, edge = (CHIP_ON_FILL, CHIP_ON_EDGE) if self.active \
-                else (CHIP_OFF_FILL, CHIP_OFF_EDGE)
-            txt = BTN_TEXT
-        elif self.active:
-            fill, edge, txt = CHIP_ON_FILL, CHIP_ON_EDGE, BTN_TEXT
-        elif self.state == 'down':
-            fill, edge, txt = BTN_PRESS, BTN_EDGE, BTN_TEXT
-        else:
-            fill, edge, txt = BTN_FILL, BTN_EDGE, BTN_TEXT
-        with self.canvas.before:
-            if not self.pill and self.state != 'down' and not self.disabled:
-                Color(*BTN_SHADOW, 1)
-                RoundedRectangle(pos=(x, y - dp(2)), size=(w, h), radius=rad)
-            dy = dp(2) if self.state == 'down' else 0
-            Color(*fill, 1)
-            RoundedRectangle(pos=(x, y + dy), size=(w, h - dp(1)), radius=rad)
-            Color(*edge, 1)
-            Line(rounded_rectangle=(x, y + dy, w, h - dp(1), r), width=dp(0.8))
-        self.color = txt
-
-
-class IconBadge(Label):
-    """Белый скруглённый квадратик с цветными X/O, как иконка на скриншоте."""
-
-    def __init__(self, **kw):
-        super().__init__(**kw)
-        self.markup = True
-        self.text = f'[color=#{X_HEX}]X[/color][color=#{O_HEX}]O[/color]'
-        self.bind(pos=self._draw, size=self._draw)
-        self._draw()
-
-    def _draw(self, *_):
-        self.canvas.before.clear()
-        with self.canvas.before:
-            Color(1, 1, 1, 1)
-            RoundedRectangle(pos=self.pos, size=self.size,
-                             radius=[(dp(10), dp(10))] * 4)
-            Color(*CHIP_OFF_EDGE, 1)
-            Line(rounded_rectangle=(self.x, self.y, self.width, self.height,
-                                    dp(10)), width=dp(0.8))
-
 
 class BoardView(Widget):
     """Поле: сетка, камни, жесты (тап-подтверждение, панорама, pinch-zoom)."""
@@ -468,7 +386,7 @@ class GomokuSpikeApp(App):
 
     def build(self):
         self.board = gomoku.Board()
-        self.view = [0.5, 0.5]
+        self.view = [0.5, 0.5]   # центр вида: клетка (0,0) в центре экрана
         self.zoom = 1.0
         self.thinking = False
         self.win = []
@@ -487,94 +405,93 @@ class GomokuSpikeApp(App):
         self.win_text = ''
         self._inset_tries = 0
         self.confirm_moves = True
-        self._pad_top = 0
-        self._pad_bottom = 0
         Window.clearcolor = BG
-        root = BoxLayout(orientation='vertical', spacing=dp(10))
-        root.padding = [dp(10), 0, dp(10), dp(10)]
-
-        topbar = BoxLayout(orientation='vertical', size_hint_y=None,
-                           height=dp(60), spacing=dp(2))
-        trow = BoxLayout(orientation='horizontal', size_hint_y=None,
-                         height=dp(38), spacing=dp(10))
-        badge = IconBadge(size_hint_x=None, width=dp(38), font_size=dp(16))
-        title = Label(text='Крестики-нолики (Gomoku)', halign='left',
-                      valign='middle', font_size=dp(19), bold=True, color=TEXT)
-        title.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
-        trow.add_widget(badge)
-        trow.add_widget(title)
-        srow = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(20))
-        self.status = Label(text='Ваш ход: коснитесь клетки (X)', halign='left',
-                            valign='middle', font_size=dp(12), color=MUTED)
-        self.status.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
-        self.stats = Label(text='', halign='right', valign='middle',
-                           font_size=dp(11), color=CAPTION, size_hint_x=None,
-                           width=dp(150))
-        self.stats.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
-        srow.add_widget(self.status)
-        srow.add_widget(self.stats)
-        topbar.add_widget(trow)
-        topbar.add_widget(srow)
-
-        self.view_widget = BoardView(self)
-
+        root = BoxLayout(orientation='vertical')
         panel = BoxLayout(orientation='vertical', size_hint_y=None,
-                          height=dp(416), padding=dp(14), spacing=dp(10))
+                          height=dp(252), padding=dp(10), spacing=dp(8))
         with panel.canvas.before:
-            Color(*CARD, 1)
-            self._panel_bg = RoundedRectangle(pos=panel.pos, size=panel.size,
-                                              radius=[(dp(16), dp(16))] * 4)
+            Color(*PANEL)
+            self._panel_bg = Rectangle(pos=panel.pos, size=panel.size)
         panel.bind(pos=self._panel_move, size=self._panel_resize)
-        cap = Label(text='ИГРОКИ', halign='left', valign='middle',
-                    font_size=dp(12), bold=True, color=CAPTION,
-                    size_hint_y=None, height=dp(18))
-        cap.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
+
+        top = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(26))
+        self.moves_label = Label(text='Ходов: 0', halign='left', valign='middle',
+                                 font_size=dp(13), bold=True, color=ACCENT)
+        self.moves_label.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
+        self.settings_btn = Button(text='⚙', size_hint_x=None, width=dp(34),
+                                   background_normal='', background_down='',
+                                   background_color=PANEL_HI, color=MUTED,
+                                   font_size=dp(14))
+        self.settings_btn.bind(on_release=self.open_settings)
+        self.hints_btn = Button(text='Подсказки', size_hint_x=None, width=dp(110),
+                                background_normal='', background_down='',
+                                background_color=PANEL_HI, color=MUTED, font_size=dp(13))
+        self.hints_btn.bind(on_release=self.toggle_hints)
+        help_btn = Button(text='?', size_hint_x=None, width=dp(34),
+                          background_normal='', background_down='',
+                          background_color=PANEL_HI, color=MUTED, font_size=dp(14))
+        help_btn.bind(on_release=self.open_help)
+        top.add_widget(self.moves_label)
+        top.add_widget(self.hints_btn)
+        top.add_widget(help_btn)
+        top.add_widget(self.settings_btn)
+
         chips = BoxLayout(orientation='horizontal', size_hint_y=None,
-                          height=dp(46), spacing=dp(10))
-        self.chip_x = StyledButton(pill=True, markup=True, font_size=dp(15))
-        self.chip_o = StyledButton(pill=True, markup=True, font_size=dp(15))
-        self.chip_x.bind(on_release=self.swap_sides)
-        self.chip_o.bind(on_release=self.swap_sides)
+                          height=dp(44), spacing=dp(8))
+        self.chip_x = Button(text=f'[color=#{X_HEX}]X[/color]  Вы',
+                             markup=True, font_size=dp(14), color=TEXT,
+                             background_normal='', background_down='',
+                             background_color=PANEL)
+        self.chip_o = Button(text=f'[color=#{O_HEX}]O[/color]  Компьютер',
+                             markup=True, font_size=dp(14), color=TEXT,
+                             background_normal='', background_down='',
+                             background_color=PANEL)
         chips.add_widget(self.chip_x)
         chips.add_widget(self.chip_o)
-        self.moves_label = Label(text='Ходов: 0', halign='left', valign='middle',
-                                 font_size=dp(14), bold=True, color=TEXT,
-                                 size_hint_y=None, height=dp(24))
-        self.moves_label.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
-        self.new_btn = StyledButton(text='Начать игру', size_hint_y=None,
-                                    height=dp(52), font_size=dp(16), bold=True)
-        self.new_btn.bind(on_release=self.new_game)
+        self.chip_x.bind(on_release=self.swap_sides)
+        self.chip_o.bind(on_release=self.swap_sides)
+
+        new_btn = Button(text='Новая игра', size_hint_y=None, height=dp(48),
+                         background_normal='', background_down='',
+                         background_color=ACCENT, color=(1, 1, 1, 1),
+                         font_size=dp(15), bold=True)
+        new_btn.bind(on_release=self.new_game)
+
+        texts = BoxLayout(orientation='vertical', size_hint_y=None,
+                          height=dp(34), spacing=dp(2))
+        self.status = Label(text='Ваш ход: коснитесь клетки (X)',
+                            halign='left', valign='middle', font_size=dp(13),
+                            color=TEXT)
+        self.status.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
+        self.stats = Label(text='', halign='left', valign='middle',
+                           font_size=dp(11), color=MUTED)
+        self.stats.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
+        texts.add_widget(self.status)
+        texts.add_widget(self.stats)
+
         pair = BoxLayout(orientation='horizontal', size_hint_y=None,
-                         height=dp(48), spacing=dp(10))
-        self.undo_btn = StyledButton(text='Отменить ход', font_size=dp(15))
+                         height=dp(44), spacing=dp(8))
+        self.undo_btn = Button(text='Отменить', background_normal='',
+                               background_down='', background_color=PANEL_HI,
+                               color=TEXT, font_size=dp(14))
         self.undo_btn.bind(on_release=self.undo)
-        self.redo_btn = StyledButton(text='Повторить ход', font_size=dp(15))
+        self.redo_btn = Button(text='Повторить', background_normal='',
+                               background_down='', background_color=PANEL_HI,
+                               color=TEXT, font_size=dp(14))
         self.redo_btn.bind(on_release=self.redo)
         pair.add_widget(self.undo_btn)
         pair.add_widget(self.redo_btn)
-        pair2 = BoxLayout(orientation='horizontal', size_hint_y=None,
-                          height=dp(48), spacing=dp(10))
-        self.hints_btn = StyledButton(text='Подсказки', font_size=dp(15))
-        self.hints_btn.bind(on_release=self.toggle_hints)
-        self.settings_btn = StyledButton(text='Настройки', font_size=dp(15))
-        self.settings_btn.bind(on_release=self.open_settings)
-        pair2.add_widget(self.hints_btn)
-        pair2.add_widget(self.settings_btn)
-        self.rules_btn = StyledButton(text='Правила игры', size_hint_y=None,
-                                      height=dp(48), font_size=dp(15))
-        self.rules_btn.bind(on_release=self.open_help)
-        panel.add_widget(cap)
+        panel.add_widget(top)
         panel.add_widget(chips)
-        panel.add_widget(self.moves_label)
-        panel.add_widget(self.new_btn)
+        panel.add_widget(new_btn)
         panel.add_widget(pair)
-        panel.add_widget(pair2)
-        panel.add_widget(self.rules_btn)
+        panel.add_widget(texts)
         self.panel = panel
-
-        root.add_widget(topbar)
-        root.add_widget(self.view_widget)
+        self.new_btn = new_btn
+        self.pair = pair
         root.add_widget(panel)
+        self.view_widget = BoardView(self)
+        root.add_widget(self.view_widget)
         self.sync()
         Clock.schedule_once(self._apply_insets, 0.1)
         return root
@@ -601,20 +518,35 @@ class GomokuSpikeApp(App):
         self.chip_x.text = f'[color=#{X_HEX}]X[/color]  ' + self.name_of(gomoku.PLAYER_X)
         self.chip_o.text = f'[color=#{O_HEX}]O[/color]  ' + self.name_of(gomoku.PLAYER_O)
         turn = self.current_turn()
-        self.chip_x.active = (self.winner == 0 and turn == gomoku.PLAYER_X)
-        self.chip_o.active = (self.winner == 0 and turn == gomoku.PLAYER_O)
-        self.chip_x._draw()
-        self.chip_o._draw()
-        self.hints_btn.active = self.hints_on
-        self.hints_btn._draw()
-        self.new_btn.text = 'Новая игра' if self.board.move_history else 'Начать игру'
+        self.chip_x.background_color = ACCENT_S if (self.winner == 0 and turn == gomoku.PLAYER_X) else PANEL
+        self.chip_o.background_color = ACCENT_S if (self.winner == 0 and turn == gomoku.PLAYER_O) else PANEL
+        self.hints_btn.background_color = ACCENT if self.hints_on else PANEL_HI
+        self.hints_btn.color = (1, 1, 1, 1) if self.hints_on else MUTED
         if self.mode == 'pvp':
             can_undo = bool(self.board.move_history)
         else:
             can_undo = any(p == self.human_mark for _, _, p in self.board.move_history)
-        self.undo_btn.disabled = not can_undo
-        self.redo_btn.disabled = not bool(self.redo_stack)
-        self.hints_btn.disabled = bool(self.winner)
+        can_redo = bool(self.redo_stack)
+        can_new = True
+        can_hints = not self.winner
+        # Неактивная кнопка не показывается вовсе: opacity + disabled + нулевой размер.
+        for btn, on in ((self.undo_btn, can_undo), (self.redo_btn, can_redo)):
+            btn.opacity = 1 if on else 0
+            btn.disabled = not on
+            btn.size_hint_x = 1 if on else None
+            if not on:
+                btn.width = 0
+        self.hints_btn.opacity = 1 if can_hints else 0
+        self.hints_btn.disabled = not can_hints
+        self.hints_btn.width = dp(110) if can_hints else 0
+        self.new_btn.opacity = 1 if can_new else 0
+        self.new_btn.disabled = not can_new
+        self.new_btn.height = dp(48) if can_new else 0
+        self.pair.height = dp(44) if (can_undo or can_redo) else 0
+        # Панель по высоте видимых рядов: паддинг 20 + top 26 + chips 44
+        # + texts 34 + промежутки 32 = 156, плюс видимые «Новая игра» и ряд отмены.
+        self.panel.height = (dp(156) + (dp(48) if can_new else 0)
+                             + (dp(44) if (can_undo or can_redo) else 0))
 
     def current_turn(self):
         return gomoku.PLAYER_X if len(self.board.move_history) % 2 == 0 else gomoku.PLAYER_O
@@ -740,6 +672,7 @@ class GomokuSpikeApp(App):
         view.open()
 
     def _apply_insets(self, *_):
+        # Insets могут появиться не сразу — повторяем несколько раз.
         self._inset_tries += 1
         try:
             from jnius import autoclass
@@ -750,15 +683,9 @@ class GomokuSpikeApp(App):
                     Clock.schedule_once(self._apply_insets, 0.2)
                 return
             bars = ins.getInsets(autoclass('android.view.WindowInsets$Type').systemBars())
-            self._pad_top = bars.top
-            self._pad_bottom = bars.bottom
-            self._apply_padding()
+            self.root.padding = [0, bars.top, 0, bars.bottom]
         except Exception:
             pass
-
-    def _apply_padding(self):
-        self.root.padding = [dp(10), self._pad_top, dp(10),
-                             self._pad_bottom + dp(10)]
 
     def set_status(self, text, stats=''):
         self.status.text = text
