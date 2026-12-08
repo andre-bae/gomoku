@@ -13,6 +13,7 @@ import time
 
 from kivy.app import App
 from kivy.clock import Clock
+from kivy.core.text import Label as CoreLabel
 from kivy.core.window import Window
 from kivy.graphics import (Color, Line, Rectangle,
                            StencilPush, StencilUse, StencilUnUse, StencilPop)
@@ -57,6 +58,21 @@ HINT_C = (0.957, 0.890, 0.588)
 def mix(c1, c2, t):
     t = 0.0 if t < 0 else (1.0 if t > 1 else t)
     return tuple(c1[k] + (c2[k] - c1[k]) * t for k in range(3))
+
+_COORD_TEX = {}
+
+def _coord_tex(text, size, color):
+    """Кэш текстур подписей координат: перерисовка не рендерит шрифт заново."""
+    key = (text, int(size), color)
+    tex = _COORD_TEX.get(key)
+    if tex is None:
+        lbl = CoreLabel(text=text, font_size=size, color=color)
+        lbl.refresh()
+        tex = lbl.texture
+        if len(_COORD_TEX) > 1024:
+            _COORD_TEX.clear()
+        _COORD_TEX[key] = tex
+    return tex
 
 def plural(n, one, few, many):
     n10, n100 = n % 10, n % 100
@@ -249,6 +265,38 @@ class BoardView(Widget):
                                 continue
                             Color(*HINT_C, 1)
                             Rectangle(pos=(px + 2, py + 2), size=(cell - 4, cell - 4))
+            # Координаты по периметру: столбцы сверху/снизу, строки слева/справа.
+            if cell >= dp(12):
+                Color(1, 1, 1, 1)
+                lstep = 1 if cell >= dp(28) else 5
+                lcol = (MUTED[0], MUTED[1], MUTED[2], 0.85)
+                lsize = dp(10)
+                for gx in range(gx0, gx1 + 1):
+                    if gx % lstep:
+                        continue
+                    px = self.sx(gx)
+                    if px < self.x or px > self.right:
+                        continue
+                    tex = _coord_tex(str(gx), lsize, lcol)
+                    Rectangle(texture=tex,
+                              pos=(px - tex.width / 2, self.top - tex.height - dp(2)),
+                              size=tex.size)
+                    Rectangle(texture=tex,
+                              pos=(px - tex.width / 2, self.y + dp(2)),
+                              size=tex.size)
+                for gy in range(gy0, gy1 + 1):
+                    if gy % lstep:
+                        continue
+                    py = self.sy(gy)
+                    if py < self.y or py > self.top:
+                        continue
+                    tex = _coord_tex(str(gy), lsize, lcol)
+                    Rectangle(texture=tex,
+                              pos=(self.x + dp(2), py - tex.height / 2),
+                              size=tex.size)
+                    Rectangle(texture=tex,
+                              pos=(self.right - tex.width - dp(2), py - tex.height / 2),
+                              size=tex.size)
             # Знаки: крестики X и кольца O; последний ход — красный с ореолом.
             pad = cell
             last = app.board.move_history[-1][:2] if app.board.move_history else None
