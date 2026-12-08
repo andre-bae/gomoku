@@ -1,4 +1,4 @@
-name: APK spike
+name: Сборка APK
 
 on:
   workflow_dispatch:
