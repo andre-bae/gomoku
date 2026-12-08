@@ -1,5 +1,5 @@
 """
-Интерфейс «Крестики-нолики: Пять в ряд» — бесконечное поле на canvas.
+Интерфейс «Крестики-нолики (Gomoku)» — бесконечное поле на canvas.
 Запуск:  python gomoku.py   (или python gomoku_ui.py)
 """
 import json
@@ -323,7 +323,7 @@ class GomokuApp:
 
     def __init__(self):
         self.root = tk.Tk()
-        self.root.title("Крестики-нолики: Пять в ряд")
+        self.root.title("Крестики-нолики (Gomoku)")
         self.root.configure(bg=BG)
         self.root.geometry("1240x820")
         self.root.minsize(900, 560)

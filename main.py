@@ -19,6 +19,7 @@ from kivy.graphics import (Color, Line, Rectangle,
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
+from kivy.uix.checkbox import CheckBox
 from kivy.uix.label import Label
 from kivy.uix.modalview import ModalView
 from kivy.uix.widget import Widget
@@ -355,6 +356,7 @@ class GomokuSpikeApp(App):
         self.win_start = 0.0
         self.win_text = ''
         self._inset_tries = 0
+        self.confirm_moves = True
         Window.clearcolor = BG
         root = BoxLayout(orientation='vertical')
         panel = BoxLayout(orientation='vertical', size_hint_y=None,
@@ -368,10 +370,11 @@ class GomokuSpikeApp(App):
         self.moves_label = Label(text='Ходов: 0', halign='left', valign='middle',
                                  font_size=dp(13), bold=True, color=ACCENT)
         self.moves_label.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
-        self.mode_btn = Button(text='С компьютером', size_hint_x=None, width=dp(110),
-                               background_normal='', background_down='',
-                               background_color=PANEL_HI, color=MUTED, font_size=dp(13))
-        self.mode_btn.bind(on_release=self.toggle_mode)
+        self.settings_btn = Button(text='⚙', size_hint_x=None, width=dp(34),
+                                   background_normal='', background_down='',
+                                   background_color=PANEL_HI, color=MUTED,
+                                   font_size=dp(14))
+        self.settings_btn.bind(on_release=self.open_settings)
         self.hints_btn = Button(text='Подсказки', size_hint_x=None, width=dp(110),
                                 background_normal='', background_down='',
                                 background_color=PANEL_HI, color=MUTED, font_size=dp(13))
@@ -381,9 +384,9 @@ class GomokuSpikeApp(App):
                           background_color=PANEL_HI, color=MUTED, font_size=dp(14))
         help_btn.bind(on_release=self.open_help)
         top.add_widget(self.moves_label)
-        top.add_widget(self.mode_btn)
         top.add_widget(self.hints_btn)
         top.add_widget(help_btn)
+        top.add_widget(self.settings_btn)
 
         chips = BoxLayout(orientation='horizontal', size_hint_y=None,
                           height=dp(44), spacing=dp(8))
@@ -471,11 +474,6 @@ class GomokuSpikeApp(App):
         self.chip_o.background_color = ACCENT_S if (self.winner == 0 and turn == gomoku.PLAYER_O) else PANEL
         self.hints_btn.background_color = ACCENT if self.hints_on else PANEL_HI
         self.hints_btn.color = (1, 1, 1, 1) if self.hints_on else MUTED
-        can_mode = not self.board.move_history and not self.thinking
-        self.mode_btn.text = 'С компьютером' if self.mode == 'ai' else 'Два игрока'
-        self.mode_btn.opacity = 1 if can_mode else 0
-        self.mode_btn.disabled = not can_mode
-        self.mode_btn.width = dp(110) if can_mode else 0
         if self.mode == 'pvp':
             can_undo = bool(self.board.move_history)
         else:
@@ -543,6 +541,55 @@ class GomokuSpikeApp(App):
         self.hints_on = not self.hints_on
         self.sync()
         self.view_widget.redraw()
+
+    def open_settings(self, *_):
+        can_mode = not self.board.move_history and not self.thinking
+        head = Label(text='Настройки', font_size=dp(17), bold=True, color=TEXT,
+                     size_hint_y=None, height=dp(28), halign='left', valign='middle')
+        head.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
+        mode_label = Label(text='Режим', halign='left', valign='middle',
+                           font_size=dp(14), color=TEXT, size_hint_x=1)
+        mode_label.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
+        mbtn = Button(text='С компьютером' if self.mode == 'ai' else 'Два игрока',
+                      size_hint_x=None, width=dp(140), background_normal='',
+                      background_down='', background_color=PANEL_HI, color=TEXT,
+                      font_size=dp(13), disabled=not can_mode)
+        mbtn.bind(on_release=self._settings_toggle_mode(mbtn))
+        mode_row = BoxLayout(orientation='horizontal', size_hint_y=None,
+                             height=dp(40), spacing=dp(8))
+        mode_row.add_widget(mode_label)
+        mode_row.add_widget(mbtn)
+        conf_label = Label(text='Ходы с подтверждением', halign='left',
+                           valign='middle', font_size=dp(14), color=TEXT,
+                           size_hint_x=1)
+        conf_label.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
+        cb = CheckBox(active=self.confirm_moves, size_hint_x=None, width=dp(48))
+        cb.bind(active=lambda inst, val: setattr(self, 'confirm_moves', val))
+        conf_row = BoxLayout(orientation='horizontal', size_hint_y=None,
+                             height=dp(40), spacing=dp(8))
+        conf_row.add_widget(conf_label)
+        conf_row.add_widget(cb)
+        ok = Button(text='Готово', size_hint_y=None, height=dp(44),
+                    background_normal='', background_down='',
+                    background_color=ACCENT, color=(1, 1, 1, 1),
+                    font_size=dp(15), bold=True)
+        card = BoxLayout(orientation='vertical', padding=dp(16), spacing=dp(12))
+        card.add_widget(head)
+        card.add_widget(mode_row)
+        card.add_widget(conf_row)
+        card.add_widget(ok)
+        view = ModalView(size_hint=(0.92, None), height=dp(260),
+                         background='', background_color=PANEL,
+                         overlay_color=(0.05, 0.07, 0.1, 0.55))
+        ok.bind(on_release=view.dismiss)
+        view.add_widget(card)
+        view.open()
+
+    def _settings_toggle_mode(self, mbtn):
+        def _toggle(*_):
+            self.toggle_mode()
+            mbtn.text = 'С компьютером' if self.mode == 'ai' else 'Два игрока'
+        return _toggle
 
     def open_help(self, *_):
         text = ('Бесконечное поле. Соберите пять своих знаков подряд по горизонтали, '
@@ -686,14 +733,14 @@ class GomokuSpikeApp(App):
             return
         if self.mode == 'ai' and self.current_turn() != self.human_mark:
             return
-        if self.ghost == (gx, gy):
-            self.ghost = None
-            self.redo_stack = []
-            self.place_human(gx, gy, self.current_turn())
-        else:
+        if self.confirm_moves and self.ghost != (gx, gy):
             self.ghost = (gx, gy)
             self.set_status('Подтвердите ход: коснитесь клетки ещё раз')
             self.view_widget.redraw()
+            return
+        self.ghost = None
+        self.redo_stack = []
+        self.place_human(gx, gy, self.current_turn())
 
     def place_human(self, gx, gy, p):
         self.board.make_move(gx, gy, p)
