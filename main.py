@@ -138,9 +138,9 @@ def _skin(btn, pill=False):
     draw()
 
 
-def _panelize(box):
-    """Овал-группа для настроек: светлая заливка + кромка, тот же язык,
-    что у кнопок. Рисуем в canvas.before — дети рисуются поверх."""
+def _panelize(box, fill=(0.945, 0.957, 0.973, 1), edge=(0.82, 0.86, 0.90, 1)):
+    """Скруглённая подложка с кромкой (тот же язык, что у кнопок) для любого
+    виджета: группы настроек, бейдж иконки. Рисуем в canvas.before."""
     def draw(*_):
         box.canvas.before.clear()
         x, y, w, h = box.x, box.y, box.width, box.height
@@ -149,9 +149,9 @@ def _panelize(box):
         r = min(dp(14), h / 2)
         rad = [(r, r)] * 4
         with box.canvas.before:
-            Color(0.82, 0.86, 0.90, 1)
+            Color(*edge)
             RoundedRectangle(pos=(x, y), size=(w, h), radius=rad)
-            Color(0.945, 0.957, 0.973, 1)
+            Color(*fill)
             RoundedRectangle(pos=(x + dp(1), y + dp(1)),
                              size=(w - dp(2), h - dp(2)), radius=rad)
     box.bind(pos=draw, size=draw)
@@ -508,6 +508,7 @@ class GomokuSpikeApp(App):
         badge = Label(text=f'[color=#{X_HEX}]X[/color][color=#{O_HEX}]O[/color]',
                       markup=True, bold=True, font_size=dp(18),
                       size_hint_x=None, width=dp(40))
+        _panelize(badge, fill=(1, 1, 1, 1), edge=(0.85, 0.87, 0.90, 1))
         title = Label(text='Крестики-нолики (Gomoku)', halign='left',
                       valign='middle', font_size=dp(19), bold=True, color=TEXT)
         title.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
