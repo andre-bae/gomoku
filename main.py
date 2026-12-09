@@ -405,6 +405,7 @@ class GomokuSpikeApp(App):
         self.win_text = ''
         self._inset_tries = 0
         self.confirm_moves = True
+        self.started = False
         Window.clearcolor = BG
         root = BoxLayout(orientation='vertical', spacing=dp(8))
         root.padding = [dp(10), 0, dp(10), dp(10)]
@@ -422,8 +423,9 @@ class GomokuSpikeApp(App):
         trow.add_widget(badge)
         trow.add_widget(title)
         srow = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(20))
-        self.status = Label(text='Ваш ход: коснитесь клетки (X)', halign='left',
-                            valign='middle', font_size=dp(12), color=MUTED)
+        self.status = Label(text='Выберите режим и сторону, нажмите «Начать игру»',
+                            halign='left', valign='middle', font_size=dp(12),
+                            color=MUTED)
         self.status.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
         self.stats = Label(text='', halign='right', valign='middle',
                            font_size=dp(11), color=MUTED, size_hint_x=None,
@@ -531,12 +533,14 @@ class GomokuSpikeApp(App):
         turn = self.current_turn()
         self.chip_x.background_color = ACCENT_S if (self.winner == 0 and turn == gomoku.PLAYER_X) else PANEL
         self.chip_o.background_color = ACCENT_S if (self.winner == 0 and turn == gomoku.PLAYER_O) else PANEL
-        self.new_btn.text = 'Новая игра' if self.board.move_history else 'Начать игру'
-        if self.mode == 'pvp':
+        self.new_btn.text = 'Новая игра' if self.started else 'Начать игру'
+        if not self.started:
+            can_undo = False
+        elif self.mode == 'pvp':
             can_undo = bool(self.board.move_history)
         else:
             can_undo = any(p == self.human_mark for _, _, p in self.board.move_history)
-        can_redo = bool(self.redo_stack)
+        can_redo = self.started and bool(self.redo_stack)
         for btn, on in ((self.undo_btn, can_undo), (self.redo_btn, can_redo)):
             btn.disabled = not on
             btn.background_color = PANEL_HI if on else (0.91, 0.86, 0.78, 1)
@@ -556,31 +560,25 @@ class GomokuSpikeApp(App):
         return 'Вы' if mark == self.human_mark else 'Компьютер'
 
     def toggle_mode(self, *_):
-        # Режим меняется только до первого хода.
-        if self.board.move_history or self.thinking:
+        # Режим меняется только в фазе настройки.
+        if self.started or self.thinking:
             return
         self.mode = 'pvp' if self.mode == 'ai' else 'ai'
         self.ghost = None
         self.sync()
         self.view_widget.redraw()
-        if self.mode == 'ai' and not self.human_is_x:
-            self.start_ai()
 
     def swap_sides(self, *_):
-        # Смена стороны — только до первого хода и вне думанья ИИ.
-        if self.board.move_history or self.thinking:
+        # Смена стороны — только в фазе настройки (до «Начать игру»).
+        if self.started or self.thinking:
             return
         if self.mode == 'pvp':
             self.pvp_swap = not self.pvp_swap
-            self.sync()
-            self.view_widget.redraw()
-            return
-        self.human_is_x = not self.human_is_x
+        else:
+            self.human_is_x = not self.human_is_x
         self.ghost = None
         self.sync()
         self.view_widget.redraw()
-        if not self.human_is_x:
-            self.start_ai()
 
     def toggle_hints(self, *_):
         self.hints_on = not self.hints_on
@@ -588,7 +586,7 @@ class GomokuSpikeApp(App):
         self.view_widget.redraw()
 
     def open_settings(self, *_):
-        can_mode = not self.board.move_history and not self.thinking
+        can_mode = not self.started and not self.thinking
         head = Label(text='Настройки', font_size=dp(17), bold=True, color=TEXT,
                      size_hint_y=None, height=dp(28), halign='left', valign='middle')
         head.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
@@ -695,7 +693,13 @@ class GomokuSpikeApp(App):
         self.stats.text = stats
 
     def new_game(self, *_):
-        # Отмена расчёта + новое поколение: результат старого поиска отбрасывается.
+        # Кнопка: до старта — «Начать игру», после — «Новая игра» (в настройку).
+        if self.started:
+            self.to_setup()
+        else:
+            self.begin_game()
+
+    def _reset_board(self):
         self._cancel_ai()
         self.gen += 1
         self.thinking = False
@@ -709,13 +713,24 @@ class GomokuSpikeApp(App):
         self.win_start = 0.0
         self.win_text = ''
         self.view_widget.show_banner('')
+
+    def to_setup(self):
+        self._reset_board()
+        self.started = False
+        self.set_status('Выберите режим и сторону, нажмите «Начать игру»')
+        self.sync()
+        self.view_widget.redraw()
+
+    def begin_game(self):
+        self._reset_board()
+        self.started = True
         if self.mode == 'pvp':
             self.set_status(f'Ход 1: ходит {self.name_of(gomoku.PLAYER_X)}')
         else:
             self.set_status(f'Ваш ход: коснитесь клетки ({gomoku.player_name(self.human_mark)})')
         self.sync()
         self.view_widget.redraw()
-        if self.mode == 'ai' and not self.human_is_x:
+        if self.mode == 'ai' and self.ai_mark == gomoku.PLAYER_X:
             self.start_ai()
 
     def follow(self, gx, gy):
@@ -727,7 +742,7 @@ class GomokuSpikeApp(App):
 
     def undo(self, *_):
         # Отмена расчёта + новое поколение: устаревший результат отбрасывается.
-        if not self.board.move_history:
+        if not self.started or not self.board.move_history:
             return
         if self.mode == 'ai' and not any(
                 p == self.human_mark for _, _, p in self.board.move_history):
@@ -755,7 +770,7 @@ class GomokuSpikeApp(App):
         self.view_widget.redraw()
 
     def redo(self, *_):
-        if not self.redo_stack:
+        if not self.started or not self.redo_stack:
             return
         self._cancel_ai()
         self.gen += 1
@@ -780,6 +795,8 @@ class GomokuSpikeApp(App):
         self.view_widget.redraw()
 
     def touch_cell(self, gx, gy):
+        if not self.started:
+            return
         if self.thinking or self.winner or not self.board.is_empty(gx, gy):
             return
         if self.mode == 'ai' and self.current_turn() != self.human_mark:
