@@ -62,6 +62,13 @@ jobs:
             yes | buildozer -v android debug
           fi
 
+      - name: Print python-for-android revision
+        run: |
+          P4A=".buildozer/android/platform/python-for-android"
+          echo "--- P4A REVISION ---"
+          git -C "$P4A" rev-parse HEAD || true
+          git -C "$P4A" log -1 --date=short --format="%h %ad %s" || true
+
       - name: Print APK signer fingerprint
         run: |
           SDK="$HOME/.buildozer/android/platform/android-sdk"
