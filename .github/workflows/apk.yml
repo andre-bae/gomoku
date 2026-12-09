@@ -44,18 +44,12 @@ jobs:
 
       - name: Use fixed debug keystore
         run: |
-          if [ -f android/debug.keystore ]; then
-      - name: Use fixed debug keystore
-        run: |
-          if [ -f android/debug.keystore ]; then
-            mkdir -p "$HOME/.android" /root/.android
-            rm -f "$HOME/.android/debug.keystore" /root/.android/debug.keystore
-            cp android/debug.keystore "$HOME/.android/debug.keystore"
-            cp android/debug.keystore /root/.android/debug.keystore
-            echo "--- KEYSTORE FINGERPRINT ---"
-            keytool -list -v -keystore "$HOME/.android/debug.keystore" \
-              -storepass android | grep -i "SHA256" || true
-          fi
+          mkdir -p "$HOME/.android" /root/.android
+          rm -f "$HOME/.android/debug.keystore" /root/.android/debug.keystore
+          cp android/debug.keystore "$HOME/.android/debug.keystore"
+          cp android/debug.keystore /root/.android/debug.keystore
+          echo "--- KEYSTORE FINGERPRINT ---"
+          keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android | grep -i SHA256 || true
 
       - name: Generate icon
         run: python3 make_icon.py
@@ -73,7 +67,7 @@ jobs:
           SDK="$HOME/.buildozer/android/platform/android-sdk"
           APKSIGNER=$(ls "$SDK"/build-tools/*/apksigner 2>/dev/null | head -n1)
           echo "--- APK SIGNER FINGERPRINT ---"
-          "$APKSIGNER" verify --print-certs bin/*.apk | grep -i "SHA256" || true
+          "$APKSIGNER" verify --print-certs bin/*.apk | grep -i SHA256 || true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
