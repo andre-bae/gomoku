@@ -8,7 +8,9 @@ APK собирается в GitHub Actions (buildozer.spec + .github/workflows/a
 подпись — фиксированным ключом из android/debug.keystore (обновление поверх).
 Уровни сложности и статистика — следующая версия.
 """
+import json
 import math
+import os
 import re
 import threading
 import time
@@ -499,6 +501,7 @@ class GomokuSpikeApp(App):
         self._inset_tries = 0
         self.confirm_moves = True
         self.started = False
+        self._load_settings()
         Window.clearcolor = BG
         root = BoxLayout(orientation='vertical', spacing=dp(8))
         root.padding = [dp(10), 0, dp(10), dp(10)]
@@ -651,6 +654,37 @@ class GomokuSpikeApp(App):
         self.hints_btn._skin_active = self.hints_on
         self.hints_btn._skin_draw()
 
+    def _settings_path(self):
+        return os.path.join(self.user_data_dir, 'settings.json')
+
+    def _load_settings(self):
+        try:
+            with open(self._settings_path(), encoding='utf-8') as f:
+                d = json.load(f)
+            self.confirm_moves = bool(d.get('confirm_moves', True))
+            self.hints_on = bool(d.get('hints_on', False))
+            self.mode = d.get('mode') if d.get('mode') in ('ai', 'pvp') else 'ai'
+            self.human_is_x = bool(d.get('human_is_x', True))
+            self.pvp_swap = bool(d.get('pvp_swap', False))
+        except Exception:
+            pass
+
+    def save_settings(self):
+        try:
+            os.makedirs(self.user_data_dir, exist_ok=True)
+            with open(self._settings_path(), 'w', encoding='utf-8') as f:
+                json.dump({'confirm_moves': self.confirm_moves,
+                           'hints_on': self.hints_on,
+                           'mode': self.mode,
+                           'human_is_x': self.human_is_x,
+                           'pvp_swap': self.pvp_swap}, f)
+        except Exception:
+            pass
+
+    def _on_confirm_toggle(self, inst, val):
+        self.confirm_moves = val
+        self.save_settings()
+
     def current_turn(self):
         return gomoku.PLAYER_X if len(self.board.move_history) % 2 == 0 else gomoku.PLAYER_O
 
@@ -667,6 +701,7 @@ class GomokuSpikeApp(App):
             return
         self.mode = 'pvp' if self.mode == 'ai' else 'ai'
         self.ghost = None
+        self.save_settings()
         self.sync()
         self.view_widget.redraw()
 
@@ -679,11 +714,13 @@ class GomokuSpikeApp(App):
         else:
             self.human_is_x = not self.human_is_x
         self.ghost = None
+        self.save_settings()
         self.sync()
         self.view_widget.redraw()
 
     def toggle_hints(self, *_):
         self.hints_on = not self.hints_on
+        self.save_settings()
         self.sync()
         self.view_widget.redraw()
 
@@ -730,7 +767,7 @@ class GomokuSpikeApp(App):
         conf_label.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
         cb = CheckBox(active=self.confirm_moves, size_hint_x=None, width=dp(36),
                       color=TEXT)
-        cb.bind(active=lambda inst, val: setattr(self, 'confirm_moves', val))
+        cb.bind(active=self._on_confirm_toggle)
         conf_box = BoxLayout(orientation='horizontal', size_hint_y=None,
                              height=dp(56), padding=dp(12), spacing=dp(8))
         _panelize(conf_box)
@@ -976,6 +1013,7 @@ class GomokuSpikeApp(App):
     def on_pause(self):
         # A6: при сворачивании расчёт прекращается — батарея не тратится зря.
         self._cancel_ai()
+        self.save_settings()
         return True
 
     def ai_worker(self, snapshot, gen, cancel, ai):
