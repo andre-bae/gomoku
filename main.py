@@ -650,55 +650,68 @@ class GomokuSpikeApp(App):
         head = Label(text='Настройки', font_size=dp(17), bold=True, color=TEXT,
                      size_hint_y=None, height=dp(28), halign='left', valign='middle')
         head.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
-        mode_label = Label(text='Режим', halign='left', valign='middle',
-                           font_size=dp(14), color=TEXT, size_hint_x=1)
-        mode_label.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
-        mbtn = Button(text='С компьютером' if self.mode == 'ai' else 'Два игрока',
-                      size_hint_x=None, width=dp(140), background_normal='',
-                      background_down='', background_color=PANEL_HI, color=TEXT,
-                      font_size=dp(13), disabled=not can_mode)
-        mbtn.bind(on_release=self._settings_toggle_mode(mbtn))
-        mode_row = BoxLayout(orientation='horizontal', size_hint_y=None,
-                             height=dp(40), spacing=dp(8))
-        mode_row.add_widget(mode_label)
-        mode_row.add_widget(mbtn)
+        cap_mode = Label(text='Режим', halign='left', valign='middle',
+                         font_size=dp(12), bold=True, color=MUTED,
+                         size_hint_y=None, height=dp(18))
+        cap_mode.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
+        row_ai = BoxLayout(orientation='horizontal', size_hint_y=None,
+                           height=dp(36), spacing=dp(8))
+        rb_ai = CheckBox(group='gomode', active=self.mode == 'ai',
+                         size_hint_x=None, width=dp(36), color=TEXT,
+                         disabled=not can_mode)
+        lb_ai = Label(text='С компьютером', halign='left', valign='middle',
+                      font_size=dp(14), color=TEXT)
+        lb_ai.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
+        row_ai.add_widget(rb_ai)
+        row_ai.add_widget(lb_ai)
+        row_pvp = BoxLayout(orientation='horizontal', size_hint_y=None,
+                            height=dp(36), spacing=dp(8))
+        rb_pvp = CheckBox(group='gomode', active=self.mode == 'pvp',
+                          size_hint_x=None, width=dp(36), color=TEXT,
+                          disabled=not can_mode)
+        lb_pvp = Label(text='Два игрока', halign='left', valign='middle',
+                       font_size=dp(14), color=TEXT)
+        lb_pvp.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
+        row_pvp.add_widget(rb_pvp)
+        row_pvp.add_widget(lb_pvp)
+        rb_ai.bind(active=lambda inst, val: self._pick_mode('ai') if val else None)
+        rb_pvp.bind(active=lambda inst, val: self._pick_mode('pvp') if val else None)
         conf_label = Label(text='Ходы с подтверждением', halign='left',
                            valign='middle', font_size=dp(14), color=TEXT,
                            size_hint_x=1)
         conf_label.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
-        cb = CheckBox(active=self.confirm_moves, size_hint_x=None, width=dp(48))
+        cb = CheckBox(active=self.confirm_moves, size_hint_x=None, width=dp(36),
+                      color=TEXT)
         cb.bind(active=lambda inst, val: setattr(self, 'confirm_moves', val))
         conf_row = BoxLayout(orientation='horizontal', size_hint_y=None,
                              height=dp(40), spacing=dp(8))
-        conf_row.add_widget(conf_label)
         conf_row.add_widget(cb)
-        ok = Button(text='Готово', size_hint_y=None, height=dp(44),
-                    background_normal='', background_down='',
-                    background_color=ACCENT, color=(1, 1, 1, 1),
-                    font_size=dp(15), bold=True)
-        card = BoxLayout(orientation='vertical', padding=dp(16), spacing=dp(12))
+        conf_row.add_widget(conf_label)
         rules = Button(text='Правила игры', size_hint_y=None, height=dp(44),
-                       background_normal='', background_down='',
-                       background_disabled_normal='',
-                       background_color=PANEL_HI, color=TEXT, font_size=dp(14))
+                       font_size=dp(14))
+        _skin(rules)
         rules.bind(on_release=self.open_help)
+        ok = Button(text='Готово', size_hint_y=None, height=dp(44),
+                    font_size=dp(15), bold=True)
+        _skin(ok)
+        card = BoxLayout(orientation='vertical', padding=dp(16), spacing=dp(10))
         card.add_widget(head)
-        card.add_widget(mode_row)
+        card.add_widget(cap_mode)
+        card.add_widget(row_ai)
+        card.add_widget(row_pvp)
         card.add_widget(conf_row)
         card.add_widget(rules)
         card.add_widget(ok)
-        view = ModalView(size_hint=(0.92, None), height=dp(310),
+        view = ModalView(size_hint=(0.92, None), height=dp(350),
                          background='', background_color=PANEL,
                          overlay_color=(0.05, 0.07, 0.1, 0.55))
         ok.bind(on_release=view.dismiss)
         view.add_widget(card)
         view.open()
 
-    def _settings_toggle_mode(self, mbtn):
-        def _toggle(*_):
+    def _pick_mode(self, m):
+        if self.mode != m:
             self.toggle_mode()
-            mbtn.text = 'С компьютером' if self.mode == 'ai' else 'Два игрока'
-        return _toggle
 
     def open_help(self, *_):
         text = ('Бесконечное поле. Соберите пять своих знаков подряд по горизонтали, '
@@ -716,9 +729,8 @@ class GomokuSpikeApp(App):
                      color=MUTED)
         body.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
         ok = Button(text='Понятно', size_hint_y=None, height=dp(44),
-                    background_normal='', background_down='',
-                    background_color=ACCENT, color=(1, 1, 1, 1),
                     font_size=dp(15), bold=True)
+        _skin(ok)
         card = BoxLayout(orientation='vertical', padding=dp(16), spacing=dp(12))
         card.add_widget(head)
         card.add_widget(body)
