@@ -82,7 +82,8 @@ def plural(n, one, few, many):
 
 def _skin(btn, pill=False):
     """Скруглённая заливка + фаска в canvas.before (текст не трогаем).
-    pill=True — овальный чип; active — кремовая подсветка; disabled — тан."""
+    pill=True — овальный чип; active — кремовая подсветка; disabled — тан.
+    Цвета — четвёрки (r, g, b, a): в Color передаём ровно 4 компонента."""
     btn.background_normal = ''
     btn.background_down = ''
     btn.background_disabled_normal = ''
@@ -115,12 +116,12 @@ def _skin(btn, pill=False):
             shadow = (0.80, 0.70, 0.55, 1)
         with btn.canvas.before:
             if shadow is not None and not pill:
-                Color(*shadow, 1)
+                Color(*shadow)
                 RoundedRectangle(pos=(x, y - dp(2)), size=(w, h), radius=rad)
-            Color(*edge, 1)
+            Color(*edge)
             RoundedRectangle(pos=(x, y), size=(w, h), radius=rad)
             dy = dp(2) if btn.state == 'down' else 0
-            Color(*fill, 1)
+            Color(*fill)
             RoundedRectangle(pos=(x + dp(1), y + dy + dp(1)),
                              size=(w - dp(2), h - dp(2)), radius=rad)
         btn.color = txt
