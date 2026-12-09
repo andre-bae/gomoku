@@ -86,7 +86,8 @@ def _skin(btn, pill=False):
     btn.background_normal = ''
     btn.background_down = ''
     btn.background_disabled_normal = ''
-    btn.background_color = (1, 1, 1, 1)
+    # Собственный фон Button прозрачный, иначе он перекрывает нашу заливку.
+    btn.background_color = (1, 1, 1, 0)
 
     def draw(*_):
         btn.canvas.before.clear()
@@ -97,22 +98,33 @@ def _skin(btn, pill=False):
         rad = [(r, r)] * 4
         active = getattr(btn, '_skin_active', False)
         if btn.disabled:
-            fill, txt, shadow = (0.91, 0.86, 0.78, 1), (0.72, 0.66, 0.58, 1), None
+            fill, edge, txt = (0.91, 0.86, 0.78, 1), (0.85, 0.78, 0.66, 1), \
+                (0.72, 0.66, 0.58, 1)
+            shadow = None
         elif active:
-            fill, txt, shadow = (0.988, 0.965, 0.925, 1), (0.16, 0.19, 0.26, 1), None
+            fill, edge, txt = (0.988, 0.965, 0.925, 1), (0.35, 0.38, 0.45, 1), \
+                (0.16, 0.19, 0.26, 1)
+            shadow = None
         elif btn.state == 'down':
-            fill, txt, shadow = (0.855, 0.885, 0.925, 1), (0.16, 0.19, 0.26, 1), None
+            fill, edge, txt = (0.855, 0.885, 0.925, 1), (0.78, 0.82, 0.88, 1), \
+                (0.16, 0.19, 0.26, 1)
+            shadow = None
         else:
-            fill, txt, shadow = (0.925, 0.941, 0.965, 1), (0.16, 0.19, 0.26, 1), \
-                (0.80, 0.70, 0.55, 1)
+            fill, edge, txt = (0.925, 0.941, 0.965, 1), (0.78, 0.82, 0.88, 1), \
+                (0.16, 0.19, 0.26, 1)
+            shadow = (0.80, 0.70, 0.55, 1)
         with btn.canvas.before:
             if shadow is not None and not pill:
                 Color(*shadow, 1)
                 RoundedRectangle(pos=(x, y - dp(2)), size=(w, h), radius=rad)
+            Color(*edge, 1)
+            RoundedRectangle(pos=(x, y), size=(w, h), radius=rad)
             dy = dp(2) if btn.state == 'down' else 0
             Color(*fill, 1)
-            RoundedRectangle(pos=(x, y + dy), size=(w, h - dp(1)), radius=rad)
+            RoundedRectangle(pos=(x + dp(1), y + dy + dp(1)),
+                             size=(w - dp(2), h - dp(2)), radius=rad)
         btn.color = txt
+        btn.disabled_color = txt
 
     btn._skin_draw = draw
     btn.bind(pos=draw, size=draw, state=draw, disabled=draw)
