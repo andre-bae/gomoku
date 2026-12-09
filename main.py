@@ -405,9 +405,11 @@ class BoardView(Widget):
                 mark = app.current_turn()
                 base = X_COLOR if mark == gomoku.PLAYER_X else O_COLOR
                 self._mark(cx, cy, mark, mix(base, BOARD_A, 0.6))
-            StencilUnUse()
-            Rectangle(pos=self.pos, size=self.size)
-            StencilPop()
+                StencilUnUse()
+                Rectangle(pos=self.pos, size=self.size)
+                StencilPop()
+            if hasattr(self.app, 'chip_x'):
+                self.app._refresh_chips()
 
     def on_touch_down(self, touch):
         if not self.collide_point(*touch.pos):
@@ -636,6 +638,15 @@ class GomokuSpikeApp(App):
 
     def current_turn(self):
         return gomoku.PLAYER_X if len(self.board.move_history) % 2 == 0 else gomoku.PLAYER_O
+
+    def _refresh_chips(self):
+        # Выделение овала считается из ЖИВОГО состояния доски в момент
+        # перерисовки поля — не может отстать от хода (урок шагов 108–109).
+        turn = self.current_turn()
+        self.chip_x._skin_active = (self.winner == 0 and turn == gomoku.PLAYER_X)
+        self.chip_o._skin_active = (self.winner == 0 and turn == gomoku.PLAYER_O)
+        self.chip_x._skin_draw()
+        self.chip_o._skin_draw()
 
     def name_of(self, mark):
         if self.mode == 'pvp':
