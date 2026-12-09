@@ -502,8 +502,8 @@ class GomokuSpikeApp(App):
         self._inset_tries = 0
         self.confirm_moves = True
         self.started = False
-        self.name_x = ''
-        self.name_o = ''
+        self.name_p1 = ''
+        self.name_p2 = ''
         self._load_settings()
         Window.clearcolor = BG
         root = BoxLayout(orientation='vertical', spacing=dp(8))
@@ -669,8 +669,9 @@ class GomokuSpikeApp(App):
             self.mode = d.get('mode') if d.get('mode') in ('ai', 'pvp') else 'ai'
             self.human_is_x = bool(d.get('human_is_x', True))
             self.pvp_swap = bool(d.get('pvp_swap', False))
-            self.name_x = str(d.get('name_x', ''))[:16]
-            self.name_o = str(d.get('name_o', ''))[:16]
+            # Имена привязаны к игрокам, не к знакам; миграция со старых ключей.
+            self.name_p1 = str(d.get('name_p1', d.get('name_x', '')))[:16]
+            self.name_p2 = str(d.get('name_p2', d.get('name_o', '')))[:16]
         except Exception:
             pass
 
@@ -683,8 +684,8 @@ class GomokuSpikeApp(App):
                            'mode': self.mode,
                            'human_is_x': self.human_is_x,
                            'pvp_swap': self.pvp_swap,
-                           'name_x': self.name_x,
-                           'name_o': self.name_o}, f)
+                           'name_p1': self.name_p1,
+                           'name_p2': self.name_p2}, f)
         except Exception:
             pass
 
@@ -692,12 +693,12 @@ class GomokuSpikeApp(App):
         self.confirm_moves = val
         self.save_settings()
 
-    def _set_name(self, side, val):
+    def _set_name(self, who, val):
         val = val.strip()[:16]
-        if side == 'x':
-            self.name_x = val
+        if who == 1:
+            self.name_p1 = val
         else:
-            self.name_o = val
+            self.name_p2 = val
         self.save_settings()
         self.sync()
 
@@ -705,18 +706,16 @@ class GomokuSpikeApp(App):
         return gomoku.PLAYER_X if len(self.board.move_history) % 2 == 0 else gomoku.PLAYER_O
 
     def name_of(self, mark):
-        # Своё имя важнее имени по умолчанию; пустое поле = имя по умолчанию.
-        if mark == gomoku.PLAYER_X:
-            if self.name_x:
-                return self.name_x
-            if self.mode == 'pvp':
-                return 'Игрок 2' if self.pvp_swap else 'Игрок 1'
-            return 'Вы' if self.human_mark == gomoku.PLAYER_X else 'Компьютер'
-        if self.name_o:
-            return self.name_o
-        if self.mode == 'pvp':
-            return 'Игрок 1' if self.pvp_swap else 'Игрок 2'
-        return 'Вы' if self.human_mark == gomoku.PLAYER_O else 'Компьютер'
+        # Имена принадлежат игрокам, а не знакам. Против компьютера человек —
+        # всегда 1-й игрок (любым знаком), соперник всегда «Компьютер».
+        if self.mode == 'ai':
+            if mark == self.human_mark:
+                return self.name_p1 or 'Вы'
+            return 'Компьютер'
+        p1_mark = gomoku.PLAYER_O if self.pvp_swap else gomoku.PLAYER_X
+        if mark == p1_mark:
+            return self.name_p1 or 'Игрок 1'
+        return self.name_p2 or 'Игрок 2'
 
     def toggle_mode(self, *_):
         # Режим меняется только в фазе настройки.
@@ -800,34 +799,40 @@ class GomokuSpikeApp(App):
                           font_size=dp(12), bold=True, color=MUTED,
                           size_hint_y=None, height=dp(18))
         cap_names.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
-        row_nx = BoxLayout(orientation='horizontal', size_hint_y=None,
+        row_n1 = BoxLayout(orientation='horizontal', size_hint_y=None,
                            height=dp(40), spacing=dp(8))
-        lb_nx = Label(text='X', size_hint_x=None, width=dp(20), bold=True,
-                      font_size=dp(15), color=(0.145, 0.388, 0.922, 1))
-        ti_nx = TextInput(text=self.name_x, multiline=False, font_size=dp(14),
+        lb_n1 = Label(text='1-й игрок', size_hint_x=None, width=dp(84),
+                      halign='left', valign='middle', font_size=dp(13),
+                      color=MUTED)
+        lb_n1.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
+        ti_n1 = TextInput(text=self.name_p1, multiline=False, font_size=dp(14),
                           background_color=PANEL, foreground_color=TEXT,
                           cursor_color=TEXT,
                           padding=[dp(8), dp(10), dp(8), dp(10)])
-        ti_nx.bind(text=lambda inst, val: self._set_name('x', val))
-        row_nx.add_widget(lb_nx)
-        row_nx.add_widget(ti_nx)
-        row_no = BoxLayout(orientation='horizontal', size_hint_y=None,
+        ti_n1.bind(text=lambda inst, val: self._set_name(1, val))
+        row_n1.add_widget(lb_n1)
+        row_n1.add_widget(ti_n1)
+        row_n2 = BoxLayout(orientation='horizontal', size_hint_y=None,
                            height=dp(40), spacing=dp(8))
-        lb_no = Label(text='O', size_hint_x=None, width=dp(20), bold=True,
-                      font_size=dp(15), color=(0.180, 0.545, 0.341, 1))
-        ti_no = TextInput(text=self.name_o, multiline=False, font_size=dp(14),
+        lb_n2 = Label(text='2-й игрок', size_hint_x=None, width=dp(84),
+                      halign='left', valign='middle', font_size=dp(13),
+                      color=MUTED)
+        lb_n2.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
+        ti_n2 = TextInput(text=self.name_p2, multiline=False, font_size=dp(14),
                           background_color=PANEL, foreground_color=TEXT,
                           cursor_color=TEXT,
                           padding=[dp(8), dp(10), dp(8), dp(10)])
-        ti_no.bind(text=lambda inst, val: self._set_name('o', val))
-        row_no.add_widget(lb_no)
-        row_no.add_widget(ti_no)
+        ti_n2.bind(text=lambda inst, val: self._set_name(2, val))
+        row_n2.add_widget(lb_n2)
+        row_n2.add_widget(ti_n2)
         names_box = BoxLayout(orientation='vertical', size_hint_y=None,
                               height=dp(134), padding=dp(12), spacing=dp(6))
         _panelize(names_box)
         names_box.add_widget(cap_names)
-        names_box.add_widget(row_nx)
-        names_box.add_widget(row_no)
+        names_box.add_widget(row_n1)
+        names_box.add_widget(row_n2)
+        self._names_row2 = row_n2
+        self._names_box = names_box
         rules = Button(text='Правила игры', size_hint_y=None, height=dp(44),
                        font_size=dp(14))
         _skin(rules)
@@ -845,13 +850,29 @@ class GomokuSpikeApp(App):
         view = ModalView(size_hint=(0.92, None), height=dp(520),
                          background='', background_color=PANEL,
                          overlay_color=(0.05, 0.07, 0.1, 0.55))
+        self._settings_view = view
+        self._sync_names_ui()
         ok.bind(on_release=view.dismiss)
         view.add_widget(card)
         view.open()
 
+    def _sync_names_ui(self):
+        # Против компьютера второго игрока нет: поле скрыто и выключено.
+        row = getattr(self, '_names_row2', None)
+        if row is None:
+            return
+        pvp = self.mode == 'pvp'
+        row.height = dp(40) if pvp else 0
+        row.opacity = 1 if pvp else 0
+        row.disabled = not pvp
+        self._names_box.height = dp(134) if pvp else dp(94)
+        if getattr(self, '_settings_view', None) is not None:
+            self._settings_view.height = dp(520) if pvp else dp(480)
+
     def _pick_mode(self, m):
         if self.mode != m:
             self.toggle_mode()
+        self._sync_names_ui()
 
     def open_help(self, *_):
         text = ('Бесконечное поле. Соберите пять своих знаков подряд по горизонтали, '
