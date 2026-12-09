@@ -54,6 +54,7 @@ O_COLOR = (0.180, 0.545, 0.341)
 LAST_C = (0.827, 0.184, 0.184)
 WIN_C = (0.059, 0.604, 0.408)
 HINT_C = (0.957, 0.890, 0.588)
+GUTTER = (0.902, 0.925, 0.953, 1)
 
 def mix(c1, c2, t):
     t = 0.0 if t < 0 else (1.0 if t > 1 else t)
@@ -276,11 +277,14 @@ class BoardView(Widget):
         self.canvas.clear()
         app = self.app
         cell = self.cell()
+        g = dp(20)
+        rad_card = [(dp(14), dp(14))] * 4
+        rad_play = [(dp(8), dp(8))] * 4
         with self.canvas:
+            # Карточка поля: скруглённая, с градиентом и кантом координат.
             StencilPush()
-            Rectangle(pos=self.pos, size=self.size)
+            RoundedRectangle(pos=self.pos, size=self.size, radius=rad_card)
             StencilUse()
-            # Ледяной фон с вертикальным градиентом — как в настольной версии.
             n = 16
             for i in range(n):
                 t = i / (n - 1)
@@ -289,19 +293,31 @@ class BoardView(Widget):
                 Color(*col, 1)
                 Rectangle(pos=(self.x, self.y + self.height * i / n),
                           size=(self.width, self.height / n + 1))
+            Color(*GUTTER, 1)
+            Rectangle(pos=(self.x, self.top - g), size=(self.width, g))
+            Rectangle(pos=(self.x, self.y), size=(self.width, g))
+            Rectangle(pos=(self.x, self.y), size=(g, self.height))
+            Rectangle(pos=(self.right - g, self.y), size=(g, self.height))
+            StencilUnUse()
+            Rectangle(pos=self.pos, size=self.size)
+            StencilPop()
+            # Игровая зона внутри канта.
+            StencilPush()
+            RoundedRectangle(pos=(self.x + g, self.y + g),
+                             size=(self.width - 2 * g, self.height - 2 * g),
+                             radius=rad_play)
+            StencilUse()
             vx, vy = app.view
             gx0 = int(math.floor(vx - self.width / (2 * cell))) - 1
             gx1 = int(math.ceil(vx + self.width / (2 * cell))) + 1
             gy0 = int(math.floor(vy - self.height / (2 * cell))) - 1
             gy1 = int(math.ceil(vy + self.height / (2 * cell))) + 1
-            # Подсветка клеток победной пятёрки — под сеткой и знаками.
             for (gx, gy) in app.win:
                 px, py = self.sx(gx), self.sy(gy)
                 if px > self.right or px + cell < self.x or py > self.top or py + cell < self.y:
                     continue
                 Color(*mix(WIN_C, BOARD_A, 0.88), 1)
                 Rectangle(pos=(px + 1, py + 1), size=(cell - 2, cell - 2))
-            # Сетка по границам клеток; ось и кратные 5 темнее как ориентир.
             for gx in range(gx0, gx1 + 1):
                 if gx == 0:
                     Color(*GRID_AX, 1)
@@ -326,7 +342,6 @@ class BoardView(Widget):
                     w = dp(0.6)
                 py = self.sy(gy)
                 Line(points=[self.x, py, self.right, py], width=w)
-            # Подсказки: камни четвёрок и открытых троек обеих сторон.
             if app.hints_on and not app.winner:
                 seen = set()
                 for side in (gomoku.PLAYER_X, gomoku.PLAYER_O):
@@ -342,39 +357,6 @@ class BoardView(Widget):
                                 continue
                             Color(*HINT_C, 1)
                             Rectangle(pos=(px + 2, py + 2), size=(cell - 4, cell - 4))
-            # Координаты по периметру: столбцы сверху/снизу, строки слева/справа.
-            if cell >= dp(12):
-                Color(1, 1, 1, 1)
-                lstep = 1 if cell >= dp(28) else 5
-                lcol = (MUTED[0], MUTED[1], MUTED[2], 0.85)
-                lsize = dp(10)
-                for gx in range(gx0, gx1 + 1):
-                    if gx % lstep:
-                        continue
-                    px = self.sx(gx + 0.5)
-                    if px < self.x or px > self.right:
-                        continue
-                    tex = _coord_tex(str(gx), lsize, lcol)
-                    Rectangle(texture=tex,
-                              pos=(px - tex.width / 2, self.top - tex.height - dp(2)),
-                              size=tex.size)
-                    Rectangle(texture=tex,
-                              pos=(px - tex.width / 2, self.y + dp(2)),
-                              size=tex.size)
-                for gy in range(gy0, gy1 + 1):
-                    if gy % lstep:
-                        continue
-                    py = self.sy(gy + 0.5)
-                    if py < self.y or py > self.top:
-                        continue
-                    tex = _coord_tex(str(gy), lsize, lcol)
-                    Rectangle(texture=tex,
-                              pos=(self.x + dp(2), py - tex.height / 2),
-                              size=tex.size)
-                    Rectangle(texture=tex,
-                              pos=(self.right - tex.width - dp(2), py - tex.height / 2),
-                              size=tex.size)
-            # Знаки: крестики X и кольца O; последний ход — красный с ореолом.
             pad = cell
             last = app.board.move_history[-1][:2] if app.board.move_history else None
             glow_ok = cell >= dp(20)
@@ -408,6 +390,38 @@ class BoardView(Widget):
             StencilUnUse()
             Rectangle(pos=self.pos, size=self.size)
             StencilPop()
+            # Подписи координат в канте (поверх карточки, вне игровой зоны).
+            if cell >= dp(12):
+                Color(1, 1, 1, 1)
+                lstep = 1 if cell >= dp(28) else 5
+                lcol = (MUTED[0], MUTED[1], MUTED[2], 0.9)
+                lsize = dp(10)
+                for gx in range(gx0, gx1 + 1):
+                    if gx % lstep:
+                        continue
+                    px = self.sx(gx + 0.5)
+                    if px < self.x + g or px > self.right - g:
+                        continue
+                    tex = _coord_tex(str(gx), lsize, lcol)
+                    Rectangle(texture=tex,
+                              pos=(px - tex.width / 2, self.top - g / 2 - tex.height / 2),
+                              size=tex.size)
+                    Rectangle(texture=tex,
+                              pos=(px - tex.width / 2, self.y + g / 2 - tex.height / 2),
+                              size=tex.size)
+                for gy in range(gy0, gy1 + 1):
+                    if gy % lstep:
+                        continue
+                    py = self.sy(gy + 0.5)
+                    if py < self.y + g or py > self.top - g:
+                        continue
+                    tex = _coord_tex(str(gy), lsize, lcol)
+                    Rectangle(texture=tex,
+                              pos=(self.x + g / 2 - tex.width / 2, py - tex.height / 2),
+                              size=tex.size)
+                    Rectangle(texture=tex,
+                              pos=(self.right - g / 2 - tex.width / 2, py - tex.height / 2),
+                              size=tex.size)
 
     def on_touch_down(self, touch):
         if not self.collide_point(*touch.pos):
