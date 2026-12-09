@@ -1004,11 +1004,13 @@ class GomokuSpikeApp(App):
                 self.start_ai()
             return
         self.thinking = False
-        self.sync()
         gx, gy = move
         ai = self.ai_mark
+        # sync() только ПОСЛЕ изменения доски: иначе current_turn() ещё старый
+        # и выделение овала остаётся на прежнем игроке.
         if not self.board.make_move(gx, gy, ai):
             self.set_status('ИИ вернул занятую клетку! ', stats)
+            self.sync()
             self.view_widget.redraw()
             return
         self.follow(gx, gy)
@@ -1019,6 +1021,7 @@ class GomokuSpikeApp(App):
         n = len(self.board.move_history)
         self.set_status(f'Ход {n}. Ваш ход ({gomoku.player_name(self.human_mark)})',
                         f'ИИ: {stats}')
+        self.sync()
         self.view_widget.redraw()
 
     def finish(self, player, line):
