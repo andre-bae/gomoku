@@ -82,12 +82,11 @@ def plural(n, one, few, many):
 
 def _skin(btn, pill=False):
     """Скруглённая заливка + фаска в canvas.before (текст не трогаем).
-    pill=True — овальный чип; active — кремовая подсветка; disabled — тан.
-    Цвета — четвёрки (r, g, b, a): в Color передаём ровно 4 компонента."""
+    pill=True — овальный чип: активный кремовый с толстой тёмной кромкой,
+    неактивный белый с приглушённым текстом. Цвета — четвёрки (r, g, b, a)."""
     btn.background_normal = ''
     btn.background_down = ''
     btn.background_disabled_normal = ''
-    # Собственный фон Button прозрачный, иначе он перекрывает нашу заливку.
     btn.background_color = (1, 1, 1, 0)
 
     def draw(*_):
@@ -98,18 +97,24 @@ def _skin(btn, pill=False):
         r = h / 2 if pill else min(dp(10), h / 2)
         rad = [(r, r)] * 4
         active = getattr(btn, '_skin_active', False)
+        bw = dp(1)
+        shadow = None
         if btn.disabled:
             fill, edge, txt = (0.91, 0.86, 0.78, 1), (0.85, 0.78, 0.66, 1), \
                 (0.72, 0.66, 0.58, 1)
-            shadow = None
+        elif pill and active:
+            fill, edge, txt = (0.988, 0.965, 0.925, 1), (0.35, 0.38, 0.45, 1), \
+                (0.075, 0.102, 0.141, 1)
+            bw = dp(2)
+        elif pill:
+            fill, edge, txt = (1, 1, 1, 1), (0.85, 0.87, 0.90, 1), \
+                (0.365, 0.408, 0.467, 1)
         elif active:
             fill, edge, txt = (0.988, 0.965, 0.925, 1), (0.35, 0.38, 0.45, 1), \
                 (0.16, 0.19, 0.26, 1)
-            shadow = None
         elif btn.state == 'down':
             fill, edge, txt = (0.855, 0.885, 0.925, 1), (0.78, 0.82, 0.88, 1), \
                 (0.16, 0.19, 0.26, 1)
-            shadow = None
         else:
             fill, edge, txt = (0.925, 0.941, 0.965, 1), (0.78, 0.82, 0.88, 1), \
                 (0.16, 0.19, 0.26, 1)
@@ -122,13 +127,33 @@ def _skin(btn, pill=False):
             RoundedRectangle(pos=(x, y), size=(w, h), radius=rad)
             dy = dp(2) if btn.state == 'down' else 0
             Color(*fill)
-            RoundedRectangle(pos=(x + dp(1), y + dy + dp(1)),
-                             size=(w - dp(2), h - dp(2)), radius=rad)
+            RoundedRectangle(pos=(x + bw, y + dy + bw),
+                             size=(w - 2 * bw, h - 2 * bw), radius=rad)
         btn.color = txt
         btn.disabled_color = txt
 
     btn._skin_draw = draw
     btn.bind(pos=draw, size=draw, state=draw, disabled=draw)
+    draw()
+
+
+def _panelize(box):
+    """Овал-группа для настроек: светлая заливка + кромка, тот же язык,
+    что у кнопок. Рисуем в canvas.before — дети рисуются поверх."""
+    def draw(*_):
+        box.canvas.before.clear()
+        x, y, w, h = box.x, box.y, box.width, box.height
+        if w <= 0 or h <= 0:
+            return
+        r = min(dp(14), h / 2)
+        rad = [(r, r)] * 4
+        with box.canvas.before:
+            Color(0.82, 0.86, 0.90, 1)
+            RoundedRectangle(pos=(x, y), size=(w, h), radius=rad)
+            Color(0.945, 0.957, 0.973, 1)
+            RoundedRectangle(pos=(x + dp(1), y + dp(1)),
+                             size=(w - dp(2), h - dp(2)), radius=rad)
+    box.bind(pos=draw, size=draw)
     draw()
 
 
@@ -676,6 +701,12 @@ class GomokuSpikeApp(App):
         row_pvp.add_widget(lb_pvp)
         rb_ai.bind(active=lambda inst, val: self._pick_mode('ai') if val else None)
         rb_pvp.bind(active=lambda inst, val: self._pick_mode('pvp') if val else None)
+        mode_box = BoxLayout(orientation='vertical', size_hint_y=None,
+                             height=dp(126), padding=dp(12), spacing=dp(6))
+        _panelize(mode_box)
+        mode_box.add_widget(cap_mode)
+        mode_box.add_widget(row_ai)
+        mode_box.add_widget(row_pvp)
         conf_label = Label(text='Ходы с подтверждением', halign='left',
                            valign='middle', font_size=dp(14), color=TEXT,
                            size_hint_x=1)
@@ -683,10 +714,11 @@ class GomokuSpikeApp(App):
         cb = CheckBox(active=self.confirm_moves, size_hint_x=None, width=dp(36),
                       color=TEXT)
         cb.bind(active=lambda inst, val: setattr(self, 'confirm_moves', val))
-        conf_row = BoxLayout(orientation='horizontal', size_hint_y=None,
-                             height=dp(40), spacing=dp(8))
-        conf_row.add_widget(cb)
-        conf_row.add_widget(conf_label)
+        conf_box = BoxLayout(orientation='horizontal', size_hint_y=None,
+                             height=dp(56), padding=dp(12), spacing=dp(8))
+        _panelize(conf_box)
+        conf_box.add_widget(cb)
+        conf_box.add_widget(conf_label)
         rules = Button(text='Правила игры', size_hint_y=None, height=dp(44),
                        font_size=dp(14))
         _skin(rules)
@@ -696,13 +728,11 @@ class GomokuSpikeApp(App):
         _skin(ok)
         card = BoxLayout(orientation='vertical', padding=dp(16), spacing=dp(10))
         card.add_widget(head)
-        card.add_widget(cap_mode)
-        card.add_widget(row_ai)
-        card.add_widget(row_pvp)
-        card.add_widget(conf_row)
+        card.add_widget(mode_box)
+        card.add_widget(conf_box)
         card.add_widget(rules)
         card.add_widget(ok)
-        view = ModalView(size_hint=(0.92, None), height=dp(350),
+        view = ModalView(size_hint=(0.92, None), height=dp(390),
                          background='', background_color=PANEL,
                          overlay_color=(0.05, 0.07, 0.1, 0.55))
         ok.bind(on_release=view.dismiss)
