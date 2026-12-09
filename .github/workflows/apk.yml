@@ -45,8 +45,16 @@ jobs:
       - name: Use fixed debug keystore
         run: |
           if [ -f android/debug.keystore ]; then
-            mkdir -p "$HOME/.android"
+      - name: Use fixed debug keystore
+        run: |
+          if [ -f android/debug.keystore ]; then
+            mkdir -p "$HOME/.android" /root/.android
+            rm -f "$HOME/.android/debug.keystore" /root/.android/debug.keystore
             cp android/debug.keystore "$HOME/.android/debug.keystore"
+            cp android/debug.keystore /root/.android/debug.keystore
+            echo "--- KEYSTORE FINGERPRINT ---"
+            keytool -list -v -keystore "$HOME/.android/debug.keystore" \
+              -storepass android | grep -i "SHA256" || true
           fi
 
       - name: Generate icon
@@ -59,6 +67,13 @@ jobs:
             yes | "$SDK/tools/bin/sdkmanager" --sdk_root="$SDK" "build-tools;35.0.0"
             yes | buildozer -v android debug
           fi
+
+      - name: Print APK signer fingerprint
+        run: |
+          SDK="$HOME/.buildozer/android/platform/android-sdk"
+          APKSIGNER=$(ls "$SDK"/build-tools/*/apksigner 2>/dev/null | head -n1)
+          echo "--- APK SIGNER FINGERPRINT ---"
+          "$APKSIGNER" verify --print-certs bin/*.apk | grep -i "SHA256" || true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
