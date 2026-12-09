@@ -406,13 +406,13 @@ class GomokuSpikeApp(App):
         self._inset_tries = 0
         self.confirm_moves = True
         Window.clearcolor = BG
-        root = BoxLayout(orientation='vertical', spacing=dp(10))
+        root = BoxLayout(orientation='vertical', spacing=dp(8))
         root.padding = [dp(10), 0, dp(10), dp(10)]
 
         topbar = BoxLayout(orientation='vertical', size_hint_y=None,
-                           height=dp(64), spacing=dp(2))
+                           height=dp(60), spacing=dp(2))
         trow = BoxLayout(orientation='horizontal', size_hint_y=None,
-                         height=dp(38), spacing=dp(10))
+                         height=dp(36), spacing=dp(10))
         badge = Label(text=f'[color=#{X_HEX}]X[/color][color=#{O_HEX}]O[/color]',
                       markup=True, bold=True, font_size=dp(18),
                       size_hint_x=None, width=dp(40))
@@ -421,7 +421,7 @@ class GomokuSpikeApp(App):
         title.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
         trow.add_widget(badge)
         trow.add_widget(title)
-        srow = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(22))
+        srow = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(20))
         self.status = Label(text='Ваш ход: коснитесь клетки (X)', halign='left',
                             valign='middle', font_size=dp(12), color=MUTED)
         self.status.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
@@ -437,17 +437,17 @@ class GomokuSpikeApp(App):
         self.view_widget = BoardView(self)
 
         panel = BoxLayout(orientation='vertical', size_hint_y=None,
-                          height=dp(338), padding=dp(12), spacing=dp(8))
+                          height=dp(250), padding=dp(10), spacing=dp(6))
         with panel.canvas.before:
             Color(*PANEL)
             self._panel_bg = Rectangle(pos=panel.pos, size=panel.size)
         panel.bind(pos=self._panel_move, size=self._panel_resize)
         cap = Label(text='ИГРОКИ', halign='left', valign='middle',
                     font_size=dp(12), bold=True, color=MUTED,
-                    size_hint_y=None, height=dp(18))
+                    size_hint_y=None, height=dp(16))
         cap.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
         chips = BoxLayout(orientation='horizontal', size_hint_y=None,
-                          height=dp(44), spacing=dp(8))
+                          height=dp(40), spacing=dp(6))
         self.chip_x = Button(markup=True, font_size=dp(14), color=TEXT,
                              background_normal='', background_down='',
                              background_disabled_normal='', background_color=PANEL)
@@ -460,16 +460,16 @@ class GomokuSpikeApp(App):
         chips.add_widget(self.chip_o)
         self.moves_label = Label(text='Ходов: 0', halign='left', valign='middle',
                                  font_size=dp(14), bold=True, color=TEXT,
-                                 size_hint_y=None, height=dp(24))
+                                 size_hint_y=None, height=dp(20))
         self.moves_label.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
-        self.new_btn = Button(text='Начать игру', size_hint_y=None, height=dp(48),
+        self.new_btn = Button(text='Начать игру', size_hint_y=None, height=dp(44),
                               background_normal='', background_down='',
                               background_disabled_normal='',
                               background_color=PANEL_HI, color=TEXT,
                               font_size=dp(15), bold=True)
         self.new_btn.bind(on_release=self.new_game)
         pair = BoxLayout(orientation='horizontal', size_hint_y=None,
-                         height=dp(44), spacing=dp(8))
+                         height=dp(40), spacing=dp(6))
         self.undo_btn = Button(text='Отменить ход', background_normal='',
                                background_down='', background_disabled_normal='',
                                background_color=PANEL_HI, color=TEXT, font_size=dp(14))
@@ -481,7 +481,7 @@ class GomokuSpikeApp(App):
         pair.add_widget(self.undo_btn)
         pair.add_widget(self.redo_btn)
         pair2 = BoxLayout(orientation='horizontal', size_hint_y=None,
-                          height=dp(44), spacing=dp(8))
+                          height=dp(40), spacing=dp(6))
         self.hints_btn = Button(text='Подсказки', background_normal='',
                                 background_down='', background_disabled_normal='',
                                 background_color=PANEL_HI, color=MUTED, font_size=dp(14))
@@ -492,18 +492,12 @@ class GomokuSpikeApp(App):
         self.settings_btn.bind(on_release=self.open_settings)
         pair2.add_widget(self.hints_btn)
         pair2.add_widget(self.settings_btn)
-        self.rules_btn = Button(text='Правила игры', size_hint_y=None, height=dp(44),
-                                background_normal='', background_down='',
-                                background_disabled_normal='',
-                                background_color=PANEL_HI, color=TEXT, font_size=dp(14))
-        self.rules_btn.bind(on_release=self.open_help)
         panel.add_widget(cap)
         panel.add_widget(chips)
         panel.add_widget(self.moves_label)
         panel.add_widget(self.new_btn)
         panel.add_widget(pair)
         panel.add_widget(pair2)
-        panel.add_widget(self.rules_btn)
         self.panel = panel
 
         root.add_widget(topbar)
@@ -625,11 +619,17 @@ class GomokuSpikeApp(App):
                     background_color=ACCENT, color=(1, 1, 1, 1),
                     font_size=dp(15), bold=True)
         card = BoxLayout(orientation='vertical', padding=dp(16), spacing=dp(12))
+        rules = Button(text='Правила игры', size_hint_y=None, height=dp(44),
+                       background_normal='', background_down='',
+                       background_disabled_normal='',
+                       background_color=PANEL_HI, color=TEXT, font_size=dp(14))
+        rules.bind(on_release=self.open_help)
         card.add_widget(head)
         card.add_widget(mode_row)
         card.add_widget(conf_row)
+        card.add_widget(rules)
         card.add_widget(ok)
-        view = ModalView(size_hint=(0.92, None), height=dp(260),
+        view = ModalView(size_hint=(0.92, None), height=dp(310),
                          background='', background_color=PANEL,
                          overlay_color=(0.05, 0.07, 0.1, 0.55))
         ok.bind(on_release=view.dismiss)
@@ -686,7 +686,7 @@ class GomokuSpikeApp(App):
                     Clock.schedule_once(self._apply_insets, 0.2)
                 return
             bars = ins.getInsets(autoclass('android.view.WindowInsets$Type').systemBars())
-            self.root.padding = [dp(10), bars.top, dp(10), bars.bottom + dp(10)]
+            self.root.padding = [dp(10), 0, dp(10), bars.bottom + dp(10)]
         except Exception:
             pass
 
