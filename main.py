@@ -27,6 +27,7 @@ from kivy.uix.button import Button
 from kivy.uix.checkbox import CheckBox
 from kivy.uix.label import Label
 from kivy.uix.modalview import ModalView
+from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
 
 import gomoku
@@ -501,6 +502,8 @@ class GomokuSpikeApp(App):
         self._inset_tries = 0
         self.confirm_moves = True
         self.started = False
+        self.name_x = ''
+        self.name_o = ''
         self._load_settings()
         Window.clearcolor = BG
         root = BoxLayout(orientation='vertical', spacing=dp(8))
@@ -666,6 +669,8 @@ class GomokuSpikeApp(App):
             self.mode = d.get('mode') if d.get('mode') in ('ai', 'pvp') else 'ai'
             self.human_is_x = bool(d.get('human_is_x', True))
             self.pvp_swap = bool(d.get('pvp_swap', False))
+            self.name_x = str(d.get('name_x', ''))[:16]
+            self.name_o = str(d.get('name_o', ''))[:16]
         except Exception:
             pass
 
@@ -677,7 +682,9 @@ class GomokuSpikeApp(App):
                            'hints_on': self.hints_on,
                            'mode': self.mode,
                            'human_is_x': self.human_is_x,
-                           'pvp_swap': self.pvp_swap}, f)
+                           'pvp_swap': self.pvp_swap,
+                           'name_x': self.name_x,
+                           'name_o': self.name_o}, f)
         except Exception:
             pass
 
@@ -685,15 +692,31 @@ class GomokuSpikeApp(App):
         self.confirm_moves = val
         self.save_settings()
 
+    def _set_name(self, side, val):
+        val = val.strip()[:16]
+        if side == 'x':
+            self.name_x = val
+        else:
+            self.name_o = val
+        self.save_settings()
+        self.sync()
+
     def current_turn(self):
         return gomoku.PLAYER_X if len(self.board.move_history) % 2 == 0 else gomoku.PLAYER_O
 
     def name_of(self, mark):
+        # Своё имя важнее имени по умолчанию; пустое поле = имя по умолчанию.
+        if mark == gomoku.PLAYER_X:
+            if self.name_x:
+                return self.name_x
+            if self.mode == 'pvp':
+                return 'Игрок 2' if self.pvp_swap else 'Игрок 1'
+            return 'Вы' if self.human_mark == gomoku.PLAYER_X else 'Компьютер'
+        if self.name_o:
+            return self.name_o
         if self.mode == 'pvp':
-            first = 'Игрок 2' if self.pvp_swap else 'Игрок 1'
-            second = 'Игрок 1' if self.pvp_swap else 'Игрок 2'
-            return first if mark == gomoku.PLAYER_X else second
-        return 'Вы' if mark == self.human_mark else 'Компьютер'
+            return 'Игрок 1' if self.pvp_swap else 'Игрок 2'
+        return 'Вы' if self.human_mark == gomoku.PLAYER_O else 'Компьютер'
 
     def toggle_mode(self, *_):
         # Режим меняется только в фазе настройки.
@@ -773,6 +796,38 @@ class GomokuSpikeApp(App):
         _panelize(conf_box)
         conf_box.add_widget(cb)
         conf_box.add_widget(conf_label)
+        cap_names = Label(text='Имена игроков', halign='left', valign='middle',
+                          font_size=dp(12), bold=True, color=MUTED,
+                          size_hint_y=None, height=dp(18))
+        cap_names.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
+        row_nx = BoxLayout(orientation='horizontal', size_hint_y=None,
+                           height=dp(40), spacing=dp(8))
+        lb_nx = Label(text='X', size_hint_x=None, width=dp(20), bold=True,
+                      font_size=dp(15), color=(0.145, 0.388, 0.922, 1))
+        ti_nx = TextInput(text=self.name_x, multiline=False, font_size=dp(14),
+                          background_color=PANEL, foreground_color=TEXT,
+                          cursor_color=TEXT,
+                          padding=[dp(8), dp(10), dp(8), dp(10)])
+        ti_nx.bind(text=lambda inst, val: self._set_name('x', val))
+        row_nx.add_widget(lb_nx)
+        row_nx.add_widget(ti_nx)
+        row_no = BoxLayout(orientation='horizontal', size_hint_y=None,
+                           height=dp(40), spacing=dp(8))
+        lb_no = Label(text='O', size_hint_x=None, width=dp(20), bold=True,
+                      font_size=dp(15), color=(0.180, 0.545, 0.341, 1))
+        ti_no = TextInput(text=self.name_o, multiline=False, font_size=dp(14),
+                          background_color=PANEL, foreground_color=TEXT,
+                          cursor_color=TEXT,
+                          padding=[dp(8), dp(10), dp(8), dp(10)])
+        ti_no.bind(text=lambda inst, val: self._set_name('o', val))
+        row_no.add_widget(lb_no)
+        row_no.add_widget(ti_no)
+        names_box = BoxLayout(orientation='vertical', size_hint_y=None,
+                              height=dp(134), padding=dp(12), spacing=dp(6))
+        _panelize(names_box)
+        names_box.add_widget(cap_names)
+        names_box.add_widget(row_nx)
+        names_box.add_widget(row_no)
         rules = Button(text='Правила игры', size_hint_y=None, height=dp(44),
                        font_size=dp(14))
         _skin(rules)
@@ -784,9 +839,10 @@ class GomokuSpikeApp(App):
         card.add_widget(head)
         card.add_widget(mode_box)
         card.add_widget(conf_box)
+        card.add_widget(names_box)
         card.add_widget(rules)
         card.add_widget(ok)
-        view = ModalView(size_hint=(0.92, None), height=dp(390),
+        view = ModalView(size_hint=(0.92, None), height=dp(520),
                          background='', background_color=PANEL,
                          overlay_color=(0.05, 0.07, 0.1, 0.55))
         ok.bind(on_release=view.dismiss)
@@ -1090,7 +1146,10 @@ class GomokuSpikeApp(App):
         self.sync()
         n = self.board.count_stones(player)
         word = plural(n, 'ход', 'хода', 'ходов')
-        self.win_text = f'Победа {gomoku.player_name(player)} за {n} {word}!'
+        name = self.name_of(player)
+        if len(name) > 16:
+            name = name[:15] + '…'
+        self.win_text = f'Победа {name} за {n} {word}!'
         self.set_status(self.win_text)
         self.win_start = time.perf_counter()
         self.view_widget.show_banner('')
