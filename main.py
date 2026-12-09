@@ -15,7 +15,7 @@ from kivy.app import App
 from kivy.clock import Clock
 from kivy.core.text import Label as CoreLabel
 from kivy.core.window import Window
-from kivy.graphics import (Color, Line, Rectangle,
+from kivy.graphics import (Color, Line, Rectangle, RoundedRectangle,
                            StencilPush, StencilUse, StencilUnUse, StencilPop)
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
@@ -79,6 +79,45 @@ def plural(n, one, few, many):
     if n10 == 1 and n100 != 11: return one
     if 2 <= n10 <= 4 and not 12 <= n100 <= 14: return few
     return many
+
+def _skin(btn, pill=False):
+    """Скруглённая заливка + фаска в canvas.before (текст не трогаем).
+    pill=True — овальный чип; active — кремовая подсветка; disabled — тан."""
+    btn.background_normal = ''
+    btn.background_down = ''
+    btn.background_disabled_normal = ''
+    btn.background_color = (1, 1, 1, 1)
+
+    def draw(*_):
+        btn.canvas.before.clear()
+        x, y, w, h = btn.x, btn.y, btn.width, btn.height
+        if w <= 0 or h <= 0:
+            return
+        r = h / 2 if pill else min(dp(10), h / 2)
+        rad = [(r, r)] * 4
+        active = getattr(btn, '_skin_active', False)
+        if btn.disabled:
+            fill, txt, shadow = (0.91, 0.86, 0.78, 1), (0.72, 0.66, 0.58, 1), None
+        elif active:
+            fill, txt, shadow = (0.988, 0.965, 0.925, 1), (0.16, 0.19, 0.26, 1), None
+        elif btn.state == 'down':
+            fill, txt, shadow = (0.855, 0.885, 0.925, 1), (0.16, 0.19, 0.26, 1), None
+        else:
+            fill, txt, shadow = (0.925, 0.941, 0.965, 1), (0.16, 0.19, 0.26, 1), \
+                (0.80, 0.70, 0.55, 1)
+        with btn.canvas.before:
+            if shadow is not None and not pill:
+                Color(*shadow, 1)
+                RoundedRectangle(pos=(x, y - dp(2)), size=(w, h), radius=rad)
+            dy = dp(2) if btn.state == 'down' else 0
+            Color(*fill, 1)
+            RoundedRectangle(pos=(x, y + dy), size=(w, h - dp(1)), radius=rad)
+        btn.color = txt
+
+    btn._skin_draw = draw
+    btn.bind(pos=draw, size=draw, state=draw, disabled=draw)
+    draw()
+
 
 class BoardView(Widget):
     """Поле: сетка, камни, жесты (тап-подтверждение, панорама, pinch-zoom)."""
@@ -442,7 +481,8 @@ class GomokuSpikeApp(App):
                           height=dp(250), padding=dp(10), spacing=dp(6))
         with panel.canvas.before:
             Color(*PANEL)
-            self._panel_bg = Rectangle(pos=panel.pos, size=panel.size)
+            self._panel_bg = RoundedRectangle(pos=panel.pos, size=panel.size,
+                                              radius=[(dp(16), dp(16))] * 4)
         panel.bind(pos=self._panel_move, size=self._panel_resize)
         cap = Label(text='ИГРОКИ', halign='left', valign='middle',
                     font_size=dp(12), bold=True, color=MUTED,
@@ -458,6 +498,8 @@ class GomokuSpikeApp(App):
                              background_disabled_normal='', background_color=PANEL)
         self.chip_x.bind(on_release=self.swap_sides)
         self.chip_o.bind(on_release=self.swap_sides)
+        _skin(self.chip_x, pill=True)
+        _skin(self.chip_o, pill=True)
         chips.add_widget(self.chip_x)
         chips.add_widget(self.chip_o)
         self.moves_label = Label(text='Ходов: 0', halign='left', valign='middle',
@@ -470,16 +512,19 @@ class GomokuSpikeApp(App):
                               background_color=PANEL_HI, color=TEXT,
                               font_size=dp(15), bold=True)
         self.new_btn.bind(on_release=self.new_game)
+        _skin(self.new_btn)
         pair = BoxLayout(orientation='horizontal', size_hint_y=None,
                          height=dp(40), spacing=dp(6))
         self.undo_btn = Button(text='Отменить ход', background_normal='',
                                background_down='', background_disabled_normal='',
                                background_color=PANEL_HI, color=TEXT, font_size=dp(14))
         self.undo_btn.bind(on_release=self.undo)
+        _skin(self.undo_btn)
         self.redo_btn = Button(text='Повторить ход', background_normal='',
                                background_down='', background_disabled_normal='',
                                background_color=PANEL_HI, color=TEXT, font_size=dp(14))
         self.redo_btn.bind(on_release=self.redo)
+        _skin(self.redo_btn)
         pair.add_widget(self.undo_btn)
         pair.add_widget(self.redo_btn)
         pair2 = BoxLayout(orientation='horizontal', size_hint_y=None,
@@ -488,10 +533,12 @@ class GomokuSpikeApp(App):
                                 background_down='', background_disabled_normal='',
                                 background_color=PANEL_HI, color=MUTED, font_size=dp(14))
         self.hints_btn.bind(on_release=self.toggle_hints)
+        _skin(self.hints_btn)
         self.settings_btn = Button(text='Настройки', background_normal='',
                                    background_down='', background_disabled_normal='',
                                    background_color=PANEL_HI, color=TEXT, font_size=dp(14))
         self.settings_btn.bind(on_release=self.open_settings)
+        _skin(self.settings_btn)
         pair2.add_widget(self.hints_btn)
         pair2.add_widget(self.settings_btn)
         panel.add_widget(cap)
@@ -531,8 +578,10 @@ class GomokuSpikeApp(App):
         self.chip_x.text = f'[color=#{X_HEX}]X[/color]  ' + self.name_of(gomoku.PLAYER_X)
         self.chip_o.text = f'[color=#{O_HEX}]O[/color]  ' + self.name_of(gomoku.PLAYER_O)
         turn = self.current_turn()
-        self.chip_x.background_color = ACCENT_S if (self.winner == 0 and turn == gomoku.PLAYER_X) else PANEL
-        self.chip_o.background_color = ACCENT_S if (self.winner == 0 and turn == gomoku.PLAYER_O) else PANEL
+        self.chip_x._skin_active = (self.winner == 0 and turn == gomoku.PLAYER_X)
+        self.chip_o._skin_active = (self.winner == 0 and turn == gomoku.PLAYER_O)
+        self.chip_x._skin_draw()
+        self.chip_o._skin_draw()
         self.new_btn.text = 'Новая игра' if self.started else 'Начать игру'
         if not self.started:
             can_undo = False
@@ -541,13 +590,11 @@ class GomokuSpikeApp(App):
         else:
             can_undo = any(p == self.human_mark for _, _, p in self.board.move_history)
         can_redo = self.started and bool(self.redo_stack)
-        for btn, on in ((self.undo_btn, can_undo), (self.redo_btn, can_redo)):
-            btn.disabled = not on
-            btn.background_color = PANEL_HI if on else (0.91, 0.86, 0.78, 1)
-            btn.color = TEXT if on else (0.72, 0.66, 0.58, 1)
+        self.undo_btn.disabled = not can_undo
+        self.redo_btn.disabled = not can_redo
         self.hints_btn.disabled = bool(self.winner)
-        self.hints_btn.background_color = ACCENT_S if self.hints_on else PANEL_HI
-        self.hints_btn.color = TEXT if self.hints_on else MUTED
+        self.hints_btn._skin_active = self.hints_on
+        self.hints_btn._skin_draw()
 
     def current_turn(self):
         return gomoku.PLAYER_X if len(self.board.move_history) % 2 == 0 else gomoku.PLAYER_O
