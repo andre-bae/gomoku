@@ -1,10 +1,12 @@
-"""Gomoku — Android-версия (Kivy), перенос интерфейса настольной версии.
+"""Gomoku — Android-версия (Kivy): «Крестики-нолики (Gomoku)».
 
-Бесконечное поле, ход касанием с подтверждением, панорама и pinch-zoom,
-панель как в настольной версии (счётчик, карточки игроков со сменой стороны,
-подсказки, отмена/повтор, баннер победы), ход ИИ фоновым потоком с отменой.
-APK собирается в GitHub Actions (buildozer.spec + .github/workflows/apk.yml).
-Уровни сложности, режим «Два игрока», статистика — следующая версия.
+Бесконечное поле, координатный кант, панорама и pinch-zoom; ход одним тапом
+или с подтверждением (опция в настройках). Режимы: с компьютером и два игрока;
+смена стороны до старта. Панель: овалы игроков с подсветкой хода, подсказки,
+отмена/повтор, баннер победы. Ход ИИ — фоновый поток с отменой и поколением.
+APK собирается в GitHub Actions (buildozer.spec + .github/workflows/apk.yml),
+подпись — фиксированным ключом из android/debug.keystore (обновление поверх).
+Уровни сложности и статистика — следующая версия.
 """
 import math
 import re
@@ -820,6 +822,9 @@ class GomokuSpikeApp(App):
         self._cancel_ai()
         self.gen += 1
         self.thinking = False
+        # Отложенный запрос поиска гасим: иначе старый расчёт, выйдя,
+        # запустит новый и ИИ сходит в фазе настройки или не в свой ход.
+        self._ai_pending = False
         self.board = gomoku.Board()
         self.view = [0.5, 0.5]
         self.zoom = 1.0
@@ -867,6 +872,7 @@ class GomokuSpikeApp(App):
         self._cancel_ai()
         self.gen += 1
         self.thinking = False
+        self._ai_pending = False
         if self.mode == 'pvp':
             self.redo_stack.append(self.board.undo_move())
         else:
@@ -892,6 +898,7 @@ class GomokuSpikeApp(App):
         self._cancel_ai()
         self.gen += 1
         self.thinking = False
+        self._ai_pending = False
         x, y, p = self.redo_stack.pop()
         self.board.make_move(x, y, p)
         if self.mode == 'ai' and p == self.human_mark and self.redo_stack \
